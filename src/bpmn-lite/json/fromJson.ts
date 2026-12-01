@@ -757,6 +757,9 @@ function readSequenceFlow(
 
     const condition = readCondition(item['condition']);
     const waypoints = diagram.flows.get(id);
+    // The flow's name: `label`, as elements carry theirs; a `name` an older tool wrote is read as it.
+    const named = typeof item['label'] === 'string' ? item['label']
+        : typeof item['name'] === 'string' ? item['name'] : undefined;
 
     const extras = stripKnown(item, [
         'id',
@@ -764,6 +767,8 @@ function readSequenceFlow(
         'source',
         'target',
         'condition',
+        'label',
+        'name',
     ]);
 
     const flow: BpmnSequenceFlow = {
@@ -771,6 +776,7 @@ function readSequenceFlow(
         source,
         target,
         ...(condition !== undefined ? { condition } : {}),
+        ...(named !== undefined ? { label: named } : {}),
         ...(waypoints !== undefined && waypoints.length >= 2
             ? { waypoints }
             : {}),

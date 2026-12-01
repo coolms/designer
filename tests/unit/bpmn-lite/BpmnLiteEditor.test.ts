@@ -1232,6 +1232,7 @@ describe('BpmnLiteEditor', () => {
                             source: 'a',
                             target: 'b',
                             condition: 'variables.x > 0',
+                            label: 'Positive',
                         },
                     ],
                 },
@@ -1241,14 +1242,16 @@ describe('BpmnLiteEditor', () => {
                 editor.paintedFlowsElement?.children ?? [],
             ).find((c) => c.getAttribute('data-flow-id') === 'f1')!;
             const text = flowG.querySelector(
-                '.coolms-designer__bpmn-flow-condition',
+                '.coolms-designer__bpmn-flow-label',
             );
-            expect(text?.textContent).toBe('[variables.x > 0]');
+            // The flow's name, never its condition: the condition lives in the properties.
+            expect(text?.textContent).toBe('Positive');
+            expect(flowG.textContent).not.toContain('variables.x');
 
             editor.dispose();
         });
 
-        it('flow without condition paints no inline label', () => {
+        it('a flow with a condition and no name paints no label', () => {
             const editor = new BpmnLiteEditor({
                 host,
                 commands,
@@ -1256,7 +1259,7 @@ describe('BpmnLiteEditor', () => {
                 initialModel: {
                     processId: 'p',
                     elements: [task('a'), task('b', { x: 400, y: 100 })],
-                    flows: [{ id: 'f1', source: 'a', target: 'b' }],
+                    flows: [{ id: 'f1', source: 'a', target: 'b', condition: 'variables["verified"] == true' }],
                 },
             });
 
@@ -1264,14 +1267,15 @@ describe('BpmnLiteEditor', () => {
                 editor.paintedFlowsElement?.children ?? [],
             ).find((c) => c.getAttribute('data-flow-id') === 'f1')!;
             const text = flowG.querySelector(
-                '.coolms-designer__bpmn-flow-condition',
+                '.coolms-designer__bpmn-flow-label',
             );
             expect(text).toBeNull();
+            expect(flowG.textContent).not.toContain('verified');
 
             editor.dispose();
         });
 
-        it('whitespace-only condition does NOT paint the label', () => {
+        it('a whitespace-only name does NOT paint the label', () => {
             const editor = new BpmnLiteEditor({
                 host,
                 commands,
@@ -1284,7 +1288,7 @@ describe('BpmnLiteEditor', () => {
                             id: 'f1',
                             source: 'a',
                             target: 'b',
-                            condition: '   ',
+                            label: '   ',
                         },
                     ],
                 },
@@ -1295,7 +1299,7 @@ describe('BpmnLiteEditor', () => {
             ).find((c) => c.getAttribute('data-flow-id') === 'f1')!;
             expect(
                 flowG.querySelector(
-                    '.coolms-designer__bpmn-flow-condition',
+                    '.coolms-designer__bpmn-flow-label',
                 ),
             ).toBeNull();
 

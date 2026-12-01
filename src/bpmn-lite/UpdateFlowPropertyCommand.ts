@@ -14,7 +14,7 @@ import type { BpmnSequenceFlow } from './types.js';
  * Extend this union when new editable flow properties land
  * (e.g. `documentationUrl`, `priority`).
  */
-export type EditableFlowPropertyKey = 'condition' | 'isDefault';
+export type EditableFlowPropertyKey = 'label' | 'condition' | 'isDefault';
 
 /**
  * the SequenceFlow property update command. Parallel to

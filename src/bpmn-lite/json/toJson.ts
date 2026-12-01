@@ -370,6 +370,9 @@ export function bpmnLiteModelToWire(
             source: flow.source,
             target: flow.target,
         };
+        if (flow.label !== undefined) {
+            out['label'] = flow.label;
+        }
         if (flow.condition !== undefined && flow.condition.length > 0) {
             out['condition'] = { language: 'EL', expression: flow.condition };
         }
@@ -436,6 +439,8 @@ const RESERVED_FLOW_KEYS = new Set([
     'source',
     'target',
     'condition',
+    'label',
+    'name',
 ]);
 
 function sanitizeElementExtras(

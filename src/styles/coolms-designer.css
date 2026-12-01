@@ -1165,7 +1165,7 @@
     stroke-width: 3;
 }
 
-.coolms-designer__bpmn-flow-condition {
+.coolms-designer__bpmn-flow-label {
     font: 11px/1 "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
         monospace;
     fill: var(--coolms-designer-edge, #374151);

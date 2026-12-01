@@ -386,6 +386,8 @@ export interface BpmnSequenceFlow {
     readonly waypoints?: ReadonlyArray<BpmnPosition>;
     readonly condition?: string;
     readonly isDefault?: boolean;
+    /** The flow's name, drawn as its label ("Yes", "Verified"); its condition is never drawn. */
+    readonly label?: string;
     /**
      * preserved unknown wire fields (mirror of
      * {@link BpmnElement.extras}).

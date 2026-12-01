@@ -116,12 +116,12 @@ describe('BpmnLitePropertyPanel + SelectionController', () => {
         panel.dispose();
     });
 
-    it('mounts condition + isDefault fields when a flow is selected', () => {
+    it('mounts name + condition + isDefault fields when a flow is selected', () => {
         const panel = new BpmnLitePropertyPanel({ host: panelHost, editor });
 
         editor.selection.select({ kind: 'flow', id: 'f1' });
 
-        expect(panel.fieldKeys).toEqual(['condition', 'isDefault']);
+        expect(panel.fieldKeys).toEqual(['label', 'condition', 'isDefault']);
         expect(panel.waypointDragController).not.toBeNull();
 
         panel.dispose();
@@ -135,7 +135,7 @@ describe('BpmnLitePropertyPanel + SelectionController', () => {
         expect(panel.fieldKeys).toEqual(['label', 'variant']);
 
         editor.selection.select({ kind: 'flow', id: 'f1' });
-        expect(panel.fieldKeys).toEqual(['condition', 'isDefault']);
+        expect(panel.fieldKeys).toEqual(['label', 'condition', 'isDefault']);
 
         editor.selection.clear();
         expect(panel.fieldKeys).toEqual([]);
