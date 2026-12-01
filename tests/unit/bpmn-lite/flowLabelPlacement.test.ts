@@ -47,6 +47,15 @@ describe('placeFlowLabel', () => {
         expect(overlaps(box, other)).toBe(false);
     });
 
+    it('keeps clear of its own route\'s other segments near a bend', () => {
+        // Right 60, then straight up past where a label above the first segment's middle would sit.
+        const bent = [{ x: 100, y: 100 }, { x: 160, y: 100 }, { x: 160, y: 0 }];
+        const context: FlowLabelContext = { shapes: [], otherRoutes: [], placed: [] };
+        const box = placeFlowLabel('Verified', bent, context)!;
+        expect(segmentCrosses({ a: { x: 160, y: 100 }, b: { x: 160, y: 0 } }, box)).toBe(false);
+        expect(segmentCrosses({ a: { x: 100, y: 100 }, b: { x: 160, y: 100 } }, box)).toBe(false);
+    });
+
     it('beside a vertical segment, to its side', () => {
         const box = placeFlowLabel('Yes', [{ x: 100, y: 100 }, { x: 100, y: 400 }], undefined)!;
         expect(box.x).toBeGreaterThan(100);

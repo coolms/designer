@@ -38,8 +38,9 @@ export function labelSize(text: string): { width: number; height: number } {
 /**
  * Where a flow's label goes: beside one of its own segments, the longest first, at its middle and then at a quarter
  * and three quarters along it; above or below a horizontal segment, right or left of a vertical one. The first place
- * that crosses no shape, no other flow's route and no label already placed wins. When none is clear, the middle of the
- * longest segment, above or to the right of it, as before: the label is then where an author looks for it.
+ * that crosses no shape, no other segment of its own route (near a bend), no other flow's route and no label already
+ * placed wins. When none is clear, the middle of the longest segment, above or to the right of it: the label is then
+ * where an author looks for it.
  */
 export function placeFlowLabel(
     text: string,
@@ -55,33 +56,35 @@ export function placeFlowLabel(
     const length = (s: RouteSegment): number => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
     const bySize = [...segments].sort((p, q) => length(q) - length(p));
 
-    const candidates: LabelRect[] = [];
+    // Each place remembers the segment it is beside: the label may touch that one, never the route's others.
+    const candidates: Array<{ rect: LabelRect; beside: RouteSegment }> = [];
     for (const s of bySize) {
         const horizontal = Math.abs(s.b.x - s.a.x) >= Math.abs(s.b.y - s.a.y);
         for (const t of [0.5, 0.25, 0.75]) {
             const px = s.a.x + (s.b.x - s.a.x) * t;
             const py = s.a.y + (s.b.y - s.a.y) * t;
             if (horizontal) {
-                candidates.push({ x: px - width / 2, y: py - LABEL_GAP - height, width, height });
-                candidates.push({ x: px - width / 2, y: py + LABEL_GAP, width, height });
+                candidates.push({ rect: { x: px - width / 2, y: py - LABEL_GAP - height, width, height }, beside: s });
+                candidates.push({ rect: { x: px - width / 2, y: py + LABEL_GAP, width, height }, beside: s });
             } else {
-                candidates.push({ x: px + LABEL_GAP, y: py - height / 2, width, height });
-                candidates.push({ x: px - LABEL_GAP - width, y: py - height / 2, width, height });
+                candidates.push({ rect: { x: px + LABEL_GAP, y: py - height / 2, width, height }, beside: s });
+                candidates.push({ rect: { x: px - LABEL_GAP - width, y: py - height / 2, width, height }, beside: s });
             }
         }
     }
-    const first = candidates[0]!;
+    const first = candidates[0]!.rect;
     if (context === undefined) return first;
 
     const crossing: RouteSegment[] = [];
     for (const other of context.otherRoutes) {
         for (let i = 0; i + 1 < other.length; i += 1) crossing.push({ a: other[i]!, b: other[i + 1]! });
     }
-    const clear = (r: LabelRect): boolean =>
-        !context.shapes.some((s) => overlaps(r, s))
-        && !context.placed.some((p) => overlaps(r, p))
-        && !crossing.some((s) => segmentCrosses(s, r));
-    const chosen = candidates.find(clear) ?? first;
+    const clear = (c: { rect: LabelRect; beside: RouteSegment }): boolean =>
+        !context.shapes.some((s) => overlaps(c.rect, s))
+        && !context.placed.some((p) => overlaps(c.rect, p))
+        && !crossing.some((s) => segmentCrosses(s, c.rect))
+        && !segments.some((s) => s !== c.beside && segmentCrosses(s, c.rect));
+    const chosen = candidates.find(clear)?.rect ?? first;
     context.placed.push(chosen);
     return chosen;
 }
