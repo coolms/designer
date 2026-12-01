@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Viewport } from '../../../src/canvas/Viewport.js';
+import { FIT_ZOOM_CEILING, Viewport } from '../../../src/canvas/Viewport.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -171,30 +171,43 @@ describe('Viewport', () => {
 
     describe('fitToContent (F-7.4)', () => {
         it('centers the bbox in the canvas with padding-driven zoom', () => {
-            // Content bbox 200x100 (left 100, top 200, right 300, bottom 300).
+            // Content bbox 2000x1000 (left 100, top 200, right 2100, bottom 1200).
             // Canvas 1000x800. Padding 10% -> available 800x640.
-            // Target zoom = min(800/200, 640/100) = min(4, 6.4) = 4.
-            // Bbox center = (200, 250). Canvas center = (500, 400).
-            // Pan = (500 - 200*4, 400 - 250*4) = (-300, -600).
+            // Target zoom = min(800/2000, 640/1000) = min(0.4, 0.64) = 0.4.
+            // Bbox center = (1100, 700). Canvas center = (500, 400).
+            // Pan = (500 - 1100*0.4, 400 - 700*0.4) = (60, 120).
             viewport.fitToContent(
-                { left: 100, top: 200, right: 300, bottom: 300 },
+                { left: 100, top: 200, right: 2100, bottom: 1200 },
                 { width: 1000, height: 800 },
                 { padding: 0.1 },
             );
             const state = viewport.state;
-            expect(state.zoom).toBeCloseTo(4, 5);
-            expect(state.panX).toBeCloseTo(-300, 5);
-            expect(state.panY).toBeCloseTo(-600, 5);
+            expect(state.zoom).toBeCloseTo(0.4, 5);
+            expect(state.panX).toBeCloseTo(60, 5);
+            expect(state.panY).toBeCloseTo(120, 5);
         });
 
-        it('clamps target zoom against maxZoom', () => {
-            // Tiny bbox 10x10 in a huge canvas -> raw target zoom would be
-            // way past the default maxZoom of 10. Should clamp.
+        it('never zooms past 100%: a small diagram is shown at its own size, centred', () => {
+            // A two-node diagram, 220x90, in a 1000x800 canvas: the raw fit is min(800/220, 640/90) = 3.64,
+            // the 364% a two-node requirements diagram opened at. It opens at 100%, centred.
+            // Bbox center = (210, 145). Pan = (500 - 210, 400 - 145) = (290, 255).
             viewport.fitToContent(
-                { left: 0, top: 0, right: 10, bottom: 10 },
-                { width: 1000, height: 1000 },
+                { left: 100, top: 100, right: 320, bottom: 190 },
+                { width: 1000, height: 800 },
+                { padding: 0.1 },
             );
-            expect(viewport.state.zoom).toBeLessThanOrEqual(10);
+            const state = viewport.state;
+            expect(FIT_ZOOM_CEILING).toBe(1);
+            expect(state.zoom).toBe(1);
+            expect(state.panX).toBeCloseTo(290, 5);
+            expect(state.panY).toBeCloseTo(255, 5);
+        });
+
+        it('a fit at 100% leaves zooming in by hand its whole range', () => {
+            viewport.fitToContent({ left: 0, top: 0, right: 10, bottom: 10 }, { width: 1000, height: 1000 });
+            expect(viewport.state.zoom).toBe(1);
+            viewport.setZoom(4);
+            expect(viewport.state.zoom).toBe(4);
         });
 
         it('clamps target zoom against minZoom for an oversized model', () => {

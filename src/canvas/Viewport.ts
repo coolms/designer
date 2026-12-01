@@ -42,6 +42,9 @@ export interface ViewportOptions {
  *    Falls out of solving `focal_screen` = `world_focal * z + p`
  *    pre/post-zoom with `world_focal` held constant.
  */
+/** The most a fit zooms in: 100%, the diagram at its own size. */
+export const FIT_ZOOM_CEILING = 1;
+
 export class Viewport {
     private readonly group: SVGGElement;
     private readonly emitter = new Emitter<ViewportEvents>();
@@ -112,11 +115,11 @@ export class Viewport {
      * **Math**:
      *  - `availableWidth = canvasSize.width * (1 - 2 * padding)`
      *  - `targetZoom = min(availableWidth / bboxWidth, availableHeight / bboxHeight)`
-     *  - Clamped to `[minZoom, maxZoom]` so a tiny one-element model
-     *    doesn't blow up past maxZoom and a giant 100-node model still
-     *    fits even if it has to drop below minZoom (in which case the
-     *    user gets the closest legal zoom that fits as much as
-     *    possible).
+     *  - Clamped to `[minZoom, min(maxZoom, 1)]`: fitting never zooms
+     *    past 100%, so a small model is shown at its own size, centred;
+     *    a giant 100-node model still fits even if it has to drop below
+     *    minZoom (in which case the user gets the closest legal zoom
+     *    that fits as much as possible).
      *  - `targetPan = canvasCenter - bboxCenter * targetZoom`
      *    (centers the bbox's centroid in the canvas).
      *
@@ -161,9 +164,11 @@ export class Viewport {
             availableWidth / bboxWidth,
             availableHeight / bboxHeight,
         );
+        // Fitting never zooms past 100%: a small diagram is shown at its own size, centred, not blown up to fill the
+        // canvas (a two-node diagram fitted at 368%). Zooming in by hand keeps the whole range up to maxZoom.
         const targetZoom = Math.max(
             this.minZoom,
-            Math.min(this.maxZoom, targetZoomRaw),
+            Math.min(this.maxZoom, FIT_ZOOM_CEILING, targetZoomRaw),
         );
 
         const bboxCenterX = (contentBbox.left + contentBbox.right) / 2;
