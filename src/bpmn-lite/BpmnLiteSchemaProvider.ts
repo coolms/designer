@@ -663,6 +663,14 @@ const defaultSchemas = (t: Translator): Record<BpmnLiteSchemaKey, FieldDescripto
     ],
     flow: [
         {
+            type: 'text',
+            key: 'label',
+            label: t('designer.bpmn.flow.label.label'),
+            description: t('designer.bpmn.flow.label.description'),
+            placeholder: t('designer.bpmn.flow.label.placeholder'),
+            maxLength: 80,
+        },
+        {
             type: 'el-expression',
             key: 'condition',
             label: t('designer.bpmn.field.condition.label'),

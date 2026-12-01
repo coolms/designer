@@ -3,6 +3,7 @@ import type {
     BpmnPosition,
     BpmnSequenceFlow,
 } from '../types.js';
+import { type FlowLabelContext, placeFlowLabel } from './flowLabelPlacement.js';
 import { computeOrthogonalRoute, waypointsToPathD } from './routing.js';
 import { SVG_NS, svgEl } from './svg.js';
 
@@ -29,10 +30,9 @@ import { SVG_NS, svgEl } from './svg.js';
  * outgoing flow). The marker is a short `<path>` perpendicular to
  * the flow's first segment, ~6 px long.
  *
- * **Condition label**: the property panel
- * will surface `flow.condition` as an inline `[condition]` text
- * element placed at the route's midpoint. The base path renderer
- * paints without the label.
+ * **Label**: the flow's name (`flow.label`), never its condition (the condition lives in the properties). It is
+ * placed beside the route, clear of the shapes, the other flows and the labels already placed when the editor passes
+ * them in `labels`; without them, at the middle of the route's longest segment.
  */
 export type EdgeRenderer = (
     flow: BpmnSequenceFlow,
@@ -40,6 +40,7 @@ export type EdgeRenderer = (
     target: BpmnElement,
     doc: Document,
     markerEndUrl: string,
+    labels?: FlowLabelContext,
 ) => SVGGElement;
 
 /**
@@ -50,7 +51,7 @@ export type EdgeRenderer = (
  * fall back to auto-routing because there's no geometry to paint
  * otherwise).
  */
-function resolveWaypoints(
+export function resolveWaypoints(
     flow: BpmnSequenceFlow,
     source: BpmnElement,
     target: BpmnElement,
@@ -103,12 +104,9 @@ function appendDefaultMarker(
  * editor's flows group; the editor passes the marker URL so the
  * arrowhead `<defs>` reference is per-instance unique.
  *
- * **Condition rendering** -- when `flow.condition` is set (a non-empty
- * string), paints an inline `[<condition>]` label at the route
- * midpoint so BPMN authors can tell at a glance which exclusive-
- * gateway branch evaluates each expression. The label sits above
- * the route segment + uses a small monospace font. Empty / undefined
- * conditions paint no label.
+ * **Label** -- the flow's name, when it has one: the branch an author reads ("Verified?" -> "Yes"), never the
+ * raw condition expression, which the properties show. Placed clear of shapes and other flows (see
+ * {@link placeFlowLabel}).
  */
 export const renderSequenceFlow: EdgeRenderer = (
     flow,
@@ -116,6 +114,7 @@ export const renderSequenceFlow: EdgeRenderer = (
     target,
     doc,
     markerEndUrl,
+    labels,
 ) => {
     const g = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
     g.classList.add(
@@ -141,60 +140,33 @@ export const renderSequenceFlow: EdgeRenderer = (
         appendDefaultMarker(g, doc, waypoints);
     }
 
-    appendConditionLabel(g, doc, flow, waypoints);
+    appendFlowLabel(g, doc, flow, waypoints, labels);
 
     return g;
 };
 
 /**
- * paint the `[<condition>]` inline label at the route's
- * midpoint when `flow.condition` is set. The label sits ABOVE the
- * route segment (y - 6) + is centered horizontally on the midpoint
- * waypoint. Skipped when:
- *  - `condition` is `undefined` or an empty string after trimming
- *    (an empty input field's value rounds-trips back to undefined
- *    via the command, but defensive trim catches the
- *    in-flight typing case)
- *  - `waypoints.length < 2` (no geometry to anchor on)
- *
- * The midpoint is computed as the midpoint between waypoints[1]
- * and waypoints[N-2] when N >= 4 (the route's main horizontal /
- * vertical segment); for N === 2 or 3 the midpoint of the full
- * span is used. The result is approximate but stable -- BPMN
- * modeler convention places condition labels somewhere on the
- * middle of the route + lets authors tweak.
+ * Paint the flow's name beside its route, where {@link placeFlowLabel} finds room. A flow with no name (or only
+ * blanks) has no label; its condition is never drawn here.
  */
-function appendConditionLabel(
+function appendFlowLabel(
     g: SVGGElement,
     doc: Document,
     flow: BpmnSequenceFlow,
     waypoints: ReadonlyArray<BpmnPosition>,
+    labels: FlowLabelContext | undefined,
 ): void {
-    if (flow.condition === undefined) return;
-    if (flow.condition.trim().length === 0) return;
-    if (waypoints.length < 2) return;
-    const midpoint = computeRouteMidpoint(waypoints);
+    const name = flow.label?.trim() ?? '';
+    const box = placeFlowLabel(name, waypoints, labels);
+    if (box === null) return;
     const text = svgEl(doc, 'text', {
-        x: `${midpoint.x}`,
-        y: `${midpoint.y - 6}`,
+        x: `${box.x + box.width / 2}`,
+        y: `${box.y + box.height - 3}`,
         'text-anchor': 'middle',
     });
-    text.classList.add('coolms-designer__bpmn-flow-condition');
-    text.textContent = `[${flow.condition}]`;
+    text.classList.add('coolms-designer__bpmn-flow-label');
+    text.textContent = name;
     g.appendChild(text);
-}
-
-function computeRouteMidpoint(
-    waypoints: ReadonlyArray<BpmnPosition>,
-): BpmnPosition {
-    if (waypoints.length >= 4) {
-        const a = waypoints[1]!;
-        const b = waypoints[waypoints.length - 2]!;
-        return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    }
-    const a = waypoints[0]!;
-    const b = waypoints[waypoints.length - 1]!;
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
 /**

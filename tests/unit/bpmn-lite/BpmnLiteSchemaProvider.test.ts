@@ -27,11 +27,12 @@ describe('BpmnLiteSchemaProvider', () => {
         }
     });
 
-    it('flow schema has condition + isDefault in that order', () => {
+    it('flow schema has name + condition + isDefault in that order', () => {
         const schema = defaultBpmnLiteSchemaProvider().getSchema('flow');
-        expect(schema.map((f) => f.key)).toEqual(['condition', 'isDefault']);
-        expect(schema[0]?.type).toBe('el-expression');
-        expect(schema[1]?.type).toBe('boolean');
+        expect(schema.map((f) => f.key)).toEqual(['label', 'condition', 'isDefault']);
+        expect(schema[0]?.type).toBe('text');
+        expect(schema[1]?.type).toBe('el-expression');
+        expect(schema[2]?.type).toBe('boolean');
     });
 
     it('returns empty array for unknown keys', () => {
@@ -108,7 +109,7 @@ describe('BpmnLiteSchemaProvider', () => {
 
     it('flow condition field uses workflow EL flavour hint', () => {
         const schema = defaultBpmnLiteSchemaProvider().getSchema('flow');
-        const condition = schema[0]!;
+        const condition = schema.find((f) => f.key === 'condition')!;
         expect(condition.type).toBe('el-expression');
         if (condition.type === 'el-expression') {
             expect(condition.elFlavour).toBe('workflow');

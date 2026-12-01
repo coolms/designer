@@ -13,8 +13,10 @@ import {
     arrowheadMarkerId,
     buildArrowheadMarker,
     renderSequenceFlow,
+    resolveWaypoints,
     type EdgeRenderer,
 } from './renderers/edgeRenderers.js';
+import type { FlowLabelContext, LabelRect } from './renderers/flowLabelPlacement.js';
 import { ElementRendererRegistry } from './renderers/ElementRendererRegistry.js';
 import { defaultElementRendererRegistry } from './renderers/nodeRenderers.js';
 import { computeOrthogonalRoute } from './renderers/routing.js';
@@ -838,7 +840,7 @@ export class BpmnLiteEditor {
         key: string,
         value: unknown,
     ): BpmnSequenceFlow {
-        const optionalKeys = new Set(['condition', 'isDefault']);
+        const optionalKeys = new Set(['label', 'condition', 'isDefault']);
         if (optionalKeys.has(key) && value === undefined) {
             const { [key]: _drop, ...rest } = flow as unknown as Record<
                 string,
@@ -1184,6 +1186,20 @@ export class BpmnLiteEditor {
             elementsById.set(el.id, el);
         }
 
+        // What each flow's label keeps clear of: every shape, every other flow's route, the labels placed before it.
+        const shapes: LabelRect[] = this.state_.elements.map((el) => ({
+            x: el.position.x, y: el.position.y, width: el.size.width, height: el.size.height,
+        }));
+        const routes = new Map<string, ReadonlyArray<{ x: number; y: number }>>();
+        for (const flow of this.state_.flows) {
+            const source = elementsById.get(flow.source);
+            const target = elementsById.get(flow.target);
+            if (source !== undefined && target !== undefined) {
+                routes.set(flow.id, resolveWaypoints(flow, source, target));
+            }
+        }
+        const placed: LabelRect[] = [];
+
         for (const flow of this.state_.flows) {
             const source = elementsById.get(flow.source);
             const target = elementsById.get(flow.target);
@@ -1194,12 +1210,18 @@ export class BpmnLiteEditor {
                 // `WF.UNKNOWN_FLOW_ENDPOINT` on deploy.
                 continue;
             }
+            const labels: FlowLabelContext = {
+                shapes,
+                otherRoutes: [...routes].filter(([id]) => id !== flow.id).map(([, route]) => route),
+                placed,
+            };
             const node = this.flowRenderer(
                 flow,
                 source,
                 target,
                 doc,
                 markerUrl,
+                labels,
             );
             root.appendChild(node);
         }
