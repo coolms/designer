@@ -79,7 +79,7 @@
     "designer.bpmn.inclusiveGateway.label.placeholder": "Which channels?",
     "designer.bpmn.intermediateCatchEvent.message.name.description": "Name the inbound message must carry to wake this token.",
     "designer.bpmn.intermediateCatchEvent.message.name.placeholder": "OrderApproved",
-    "designer.bpmn.intermediateCatchEvent.signal.name.description": "Broadcast name. Signals carry no correlation key -- every waiting token with this name resumes.",
+    "designer.bpmn.intermediateCatchEvent.signal.name.description": "Broadcast name. Signals carry no correlation key, so every waiting token with this name resumes.",
     "designer.bpmn.intermediateCatchEvent.timer.value.description": "ISO-8601 literal (PT15M, 2026-01-01T00:00:00Z, R3/PT10M) or an EL expression resolved when the token arrives.",
     "designer.bpmn.parallelGateway.label.description": "Optional human-readable name.",
     "designer.bpmn.parallelGateway.label.label": "Label",
