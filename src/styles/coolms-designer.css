@@ -536,6 +536,14 @@
     min-width: 120px;
 }
 
+/* Read only: the name looks like the hit policy beside it, a field that takes no input. */
+.coolms-designer__dmn-table--read-only .coolms-designer__dmn-table-header-field > input,
+.coolms-designer__dmn-table-header-field > select:disabled {
+    background: var(--coolms-designer-surface-sunken, #f3f4f6);
+    color: var(--coolms-designer-ink-disabled, #9ca3af);
+    cursor: default;
+}
+
 .coolms-designer__dmn-table-grid {
     border-collapse: separate;
     border-spacing: 0;
