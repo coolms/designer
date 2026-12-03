@@ -66,7 +66,7 @@ describe('translation reaches the UI', () => {
         expect(fields[0]?.label).toBe('Назва');
         expect(fields[1]?.label).toBe('Логіка рішення');
         // Descriptions were not in the catalogue, so they stay English.
-        expect(fields[0]?.description).toContain('The decision name');
+        expect(fields[0]?.description).toContain("The decision's name");
     });
 
     it('translates BPMN-Lite property-panel field text', () => {
