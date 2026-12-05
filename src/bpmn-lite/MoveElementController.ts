@@ -1,6 +1,8 @@
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import { MoveElementCommand } from './MoveElementCommand.js';
 import type { BpmnPosition } from './types.js';
+import { alignBox, ALIGN_THRESHOLD_PX, GRID_SIZE, type AlignBox, type AlignGuide } from './alignment.js';
+import { SVG_NS } from './renderers/svg.js';
 
 /**
  * Options for constructing the F-7.1 {@link MoveElementController}.
@@ -100,6 +102,10 @@ interface DragState {
     workingPosition: BpmnPosition;
     /** Set on pointermove past the dead-zone -- before this drag is "candidate" only. */
     armed: boolean;
+    /** The element's size, for lining it up. */
+    readonly size: { readonly width: number; readonly height: number };
+    /** The shapes it may line up with. */
+    readonly others: ReadonlyArray<AlignBox>;
 }
 
 /**
@@ -179,6 +185,8 @@ export class MoveElementController {
     private hostSvg: SVGSVGElement | null = null;
     private onDown: ((ev: PointerEvent) => void) | null = null;
     private dragState: DragState | null = null;
+    /** The alignment guides drawn for the drag in flight. */
+    private guidesG: SVGGElement | null = null;
     private disposed = false;
 
     /**
@@ -301,6 +309,8 @@ export class MoveElementController {
             onCancel,
             workingPosition: { x: element.position.x, y: element.position.y },
             armed: false,
+            size: { width: element.size.width, height: element.size.height },
+            others: this.alignTargets(elementId),
         };
     }
 
@@ -414,12 +424,72 @@ export class MoveElementController {
         // visible canvas space. Fix: combine startPosition + delta so
         // the transform represents the element's CURRENT live world
         // position throughout the drag.
-        const newX = this.dragState.startPosition.x + worldDx;
-        const newY = this.dragState.startPosition.y + worldDy;
+        let newX = this.dragState.startPosition.x + worldDx;
+        let newY = this.dragState.startPosition.y + worldDy;
+        // Lined up with a neighbour's edge or centre (a guide drawn), else on the grid; Alt held places it freely.
+        if (ev.altKey) {
+            this.drawGuides([]);
+        } else {
+            const aligned = alignBox(
+                { x: newX, y: newY, width: this.dragState.size.width, height: this.dragState.size.height },
+                this.dragState.others,
+                { threshold: ALIGN_THRESHOLD_PX / zoom, grid: GRID_SIZE },
+            );
+            newX = aligned.x;
+            newY = aligned.y;
+            this.drawGuides(aligned.guides);
+        }
+        this.dragState.workingPosition = { x: newX, y: newY };
         this.dragState.elementG.setAttribute(
             'transform',
             `translate(${newX},${newY})`,
         );
+    }
+
+    /** Draws the alignment guides over the diagram, replacing the last ones; none clears them. */
+    private drawGuides(guides: ReadonlyArray<AlignGuide>): void {
+        this.guidesG?.remove();
+        this.guidesG = null;
+        if (guides.length === 0) return;
+        const group = this.editor.canvasGroup;
+        const doc = group.ownerDocument;
+        const g = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
+        g.classList.add('coolms-designer__bpmn-guides');
+        g.setAttribute('pointer-events', 'none');
+        for (const guide of guides) {
+            const line = doc.createElementNS(SVG_NS, 'line');
+            line.classList.add('coolms-designer__bpmn-guide');
+            line.setAttribute('data-axis', guide.axis);
+            const [x1, y1, x2, y2] = guide.axis === 'x'
+                ? [guide.at, guide.from, guide.at, guide.to]
+                : [guide.from, guide.at, guide.to, guide.at];
+            line.setAttribute('x1', String(x1));
+            line.setAttribute('y1', String(y1));
+            line.setAttribute('x2', String(x2));
+            line.setAttribute('y2', String(y2));
+            g.appendChild(line);
+        }
+        group.appendChild(g);
+        this.guidesG = g;
+    }
+
+    /** The boxes a dragged element may line up with: every shape but itself and what moves with it. */
+    private alignTargets(elementId: string): AlignBox[] {
+        const moving = new Set<string>([elementId]);
+        let grew = true;
+        while (grew) {
+            grew = false;
+            for (const e of this.editor.state.elements) {
+                if (moving.has(e.id)) continue;
+                if ((e.attachedTo !== undefined && moving.has(e.attachedTo)) || (e.parent !== undefined && moving.has(e.parent))) {
+                    moving.add(e.id);
+                    grew = true;
+                }
+            }
+        }
+        return this.editor.state.elements
+            .filter((e) => !moving.has(e.id))
+            .map((e) => ({ x: e.position.x, y: e.position.y, width: e.size.width, height: e.size.height }));
     }
 
     private onPointerUp(ev: PointerEvent): void {
@@ -494,6 +564,7 @@ export class MoveElementController {
         this.dragState.elementG.classList.remove(
             'coolms-designer__bpmn-element--dragging',
         );
+        this.drawGuides([]);
         this.dragState = null;
     }
 }
