@@ -1,6 +1,7 @@
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import { SVG_NS } from './renderers/svg.js';
 import { waypointsToPathD } from './renderers/routing.js';
+import { movePointOrthogonally, simplifyRoute } from './renderers/orthogonalEdit.js';
 import type { BpmnPosition } from './types.js';
 import { UpdateFlowWaypointsCommand } from './UpdateFlowWaypointsCommand.js';
 
@@ -224,8 +225,9 @@ export class WaypointDragController {
         if (this.dragState === null) return;
         const world = this.editor.clientToWorld(ev.clientX, ev.clientY);
         if (world === null) return;
-        const next = [...this.dragState.workingWaypoints];
-        next[this.dragState.waypointIndex] = { x: world.x, y: world.y };
+        // The bend's neighbours follow on their segment's axis (a bend goes in beside a pinned end), so every segment
+        // stays horizontal or vertical. Always from the route as it was at pointerdown, so nothing accumulates.
+        const next = movePointOrthogonally(this.dragState.startingWaypoints, this.dragState.waypointIndex, world);
         this.dragState.workingWaypoints = next;
         // Repaint the path's `d` directly -- no state mutation, no
         // change event, no subscriber storm.
@@ -241,7 +243,7 @@ export class WaypointDragController {
     private onPointerUp(_ev: PointerEvent): void {
         const drag = this.dragState;
         if (drag === null) return;
-        const finalWaypoints = drag.workingWaypoints;
+        const finalWaypoints = simplifyRoute(drag.workingWaypoints);
         this.cancelDrag();
         // Dispatch the command through the shared command stack so
         // undo/redo work. The command's apply() runs the editor
