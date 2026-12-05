@@ -427,6 +427,74 @@ export class BpmnLiteEditor {
     }
 
     /**
+     * The scope an element dragged to this position would join: the deepest subprocess holding the element's centre,
+     * never the element itself nor one inside it. Null is the process root. A boundary event keeps no scope of its
+     * own (it rides its host), so it answers its current one.
+     */
+    scopeForMove(id: string, position: BpmnPosition): string | null {
+        const element = this.findElement(id);
+        if (element === null) return null;
+        if (element.type === 'boundaryEvent') return element.parent ?? null;
+        const excluded = new Set([id, ...this.scopeDescendants(id).map((e) => e.id)]);
+        const centre = { x: position.x + element.size.width / 2, y: position.y + element.size.height / 2 };
+        let best: BpmnElement | null = null;
+        let bestDepth = -1;
+        for (const el of this.state_.elements) {
+            if (el.type !== 'subProcess' || excluded.has(el.id)) continue;
+            if (
+                centre.x < el.position.x || centre.x > el.position.x + el.size.width
+                || centre.y < el.position.y || centre.y > el.position.y + el.size.height
+            ) {
+                continue;
+            }
+            const depth = this.paintRank(el);
+            if (depth > bestDepth) {
+                best = el;
+                bestDepth = depth;
+            }
+        }
+        return best?.id ?? null;
+    }
+
+    /** Every element inside the given container, at any depth. */
+    scopeDescendants(containerId: string): BpmnElement[] {
+        const out: BpmnElement[] = [];
+        const seen = new Set<string>([containerId]);
+        const walk = (id: string): void => {
+            for (const child of this.scopeChildren(id)) {
+                if (seen.has(child.id)) continue;
+                seen.add(child.id);
+                out.push(child);
+                walk(child.id);
+            }
+        };
+        walk(containerId);
+        return out;
+    }
+
+    /**
+     * Moves the element with the given id into a scope (a subprocess id) or to the process root (null), then repaints
+     * and emits `change`. Its boundary events carry no scope of their own (they are in their host's), so they need no
+     * edit. Returns false when no element matched.
+     */
+    updateElementScope(id: string, scope: string | null): boolean {
+        if (this.disposed) return false;
+        if (this.findElement(id) === null) return false;
+        this.state_ = {
+            ...this.state_,
+            elements: this.state_.elements.map((e) => {
+                if (e.id !== id) return e;
+                if (scope !== null) return { ...e, parent: scope };
+                const { parent: _drop, ...rest } = e;
+                return rest;
+            }),
+        };
+        this.repaint();
+        this.emitter.emit('change', this.state_);
+        return true;
+    }
+
+    /**
      * Element ids DIRECTLY inside the given container. Mirrors the
      * engine's `ProcessDefinitionAst::childrenOf`.
      */
@@ -1146,7 +1214,7 @@ export class BpmnLiteEditor {
             for (const child of Array.from(this.paintedElements.children)) {
                 const id = child.getAttribute('data-element-id');
                 const selected =
-                    target?.kind === 'element' && target.id === id;
+                    id !== null && this.selection_.hasElement(id);
                 child.classList.toggle(
                     'coolms-designer__bpmn-element--selected',
                     selected,
