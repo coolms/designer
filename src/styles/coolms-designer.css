@@ -536,6 +536,18 @@
     min-width: 120px;
 }
 
+/* Read only: the name has the sunken fill of the hit policy beside it, a field that takes no input. Its ink stays
+   the normal one: the name is read, and disabled ink on the sunken fill is too faint for that. */
+.coolms-designer__dmn-table--read-only .coolms-designer__dmn-table-header-field > input,
+.coolms-designer__dmn-table-header-field > select:disabled {
+    background: var(--coolms-designer-surface-sunken, #f3f4f6);
+    cursor: default;
+}
+
+.coolms-designer__dmn-table-header-field > select:disabled {
+    color: var(--coolms-designer-ink-disabled, #9ca3af);
+}
+
 .coolms-designer__dmn-table-grid {
     border-collapse: separate;
     border-spacing: 0;

@@ -51,6 +51,7 @@ export class DmnTableView {
         model: DmnTableModel,
         commands: CommandStack,
         t: Translator = defaultTranslator,
+        private readonly readOnly = false,
     ) {
         this.t = t;
         this.host = host;
@@ -60,6 +61,7 @@ export class DmnTableView {
         const doc = host.ownerDocument;
         this.root = doc.createElement('div');
         this.root.classList.add('coolms-designer__dmn-table');
+        this.root.classList.toggle('coolms-designer__dmn-table--read-only', this.readOnly);
         host.appendChild(this.root);
 
         this.subscriptions.push(this.model.onChange((state) => this.render(state)));
@@ -81,6 +83,18 @@ export class DmnTableView {
 
     private render(state: DecisionTableModel): void {
         if (this.disposed) return;
+        this.renderTable(state);
+        if (this.readOnly) this.makeReadOnly();
+    }
+
+    /** Read only: the fields keep their values and take no input; nothing is added or removed. */
+    private makeReadOnly(): void {
+        this.root.querySelectorAll('input').forEach((input) => { input.readOnly = true; });
+        this.root.querySelectorAll('select').forEach((select) => { select.disabled = true; });
+        this.root.querySelectorAll('button').forEach((button) => button.remove());
+    }
+
+    private renderTable(state: DecisionTableModel): void {
         const doc = this.root.ownerDocument;
         this.root.replaceChildren();
 
