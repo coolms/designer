@@ -311,6 +311,9 @@ export class BpmnLitePropertyPanel {
         next: unknown,
     ): void {
         if (this.disposed) return;
+        // The same value again (a committed field committed once more) changes nothing and is no edit.
+        const current = target.kind === 'element' ? this.editor.findElement(target.id) : this.editor.findFlow(target.id);
+        if (current !== null && sameFieldValue(readFieldValue(current, key), next)) return;
         this.inFlightCommandTargetId = target.id;
         try {
             if (target.kind === 'element') {
@@ -399,4 +402,12 @@ function readFieldValue(
     const parent = bag[key.slice(0, dot)];
     if (typeof parent !== 'object' || parent === null) return undefined;
     return (parent as Record<string, unknown>)[key.slice(dot + 1)];
+}
+
+/** Whether a field's value equals the model's: an empty text and an absent value are the same. */
+function sameFieldValue(current: unknown, next: unknown): boolean {
+    const blank = (v: unknown): boolean => v === undefined || v === null || v === '';
+    if (blank(current) && blank(next)) return true;
+    if (typeof current === 'object' || typeof next === 'object') return JSON.stringify(current) === JSON.stringify(next);
+    return current === next;
 }
