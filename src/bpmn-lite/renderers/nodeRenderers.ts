@@ -54,11 +54,11 @@ import { SVG_NS, svgEl } from './svg.js';
  * a glyph or two out just shifts a break point.
  */
 const LABEL_FONT_SIZE = 12;
-const LABEL_LINE_HEIGHT = LABEL_FONT_SIZE * 1.2;
+export const LABEL_LINE_HEIGHT = LABEL_FONT_SIZE * 1.2;
 /** ~=0.54em -- measured average for this UI font at 500 weight. */
-const LABEL_CHAR_WIDTH = 6.5;
+export const LABEL_CHAR_WIDTH = 6.5;
 /** Breathing room so glyphs never touch the shape's stroke. */
-const LABEL_PADDING = 6;
+export const LABEL_PADDING = 6;
 
 /**
  * Greedy word-wrap to a character budget, hard-breaking any single word
@@ -166,6 +166,7 @@ function appendLabel(
         'dominant-baseline': placement === 'inside' ? 'middle' : 'hanging',
     });
     text.classList.add('coolms-designer__bpmn-label');
+    text.setAttribute('data-label-placement', placement);
 
     lines.forEach((line, i) => {
         const tspan = svgEl(doc, 'tspan', { x: String(cx) });
