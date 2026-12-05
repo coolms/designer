@@ -28,7 +28,7 @@ describe('PaletteRail', () => {
     it('asked for, it leads the body: the palette rail, then the canvas, then the properties on the right', () => {
         const made = mount(true);
         const body = made.body;
-        const order = [...body.children].map((child) => (child.getAttribute('class') ?? '').split(' ')[0]);
+        const order = [...body.children].map((child) => (child.getAttribute('class') ?? '').split(' ')[0] ?? '');
 
         expect(made.paletteRail).toBeDefined();
         expect(order[0]).toBe('coolms-designer__palette-rail');
