@@ -1,5 +1,6 @@
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import { MoveElementCommand } from './MoveElementCommand.js';
+import { MoveElementsCommand } from './MoveElementsCommand.js';
 import type { BpmnPosition } from './types.js';
 
 /**
@@ -100,6 +101,17 @@ interface DragState {
     workingPosition: BpmnPosition;
     /** Set on pointermove past the dead-zone -- before this drag is "candidate" only. */
     armed: boolean;
+    /**
+     * What moves with the element on commit -- its boundary events and, for a subprocess, everything inside it -- so
+     * it follows the pointer live too instead of jumping on drop. Each carries its pre-drag position.
+     */
+    readonly riders: ReadonlyArray<{ readonly g: SVGGElement; readonly start: BpmnPosition }>;
+    /** The other selected elements moved with it, each with its pre-drag position (none for a single drag). */
+    readonly mates: ReadonlyArray<{ readonly id: string; readonly start: BpmnPosition }>;
+    /** The element's scope at pointerdown (a subprocess id, null for the process root). */
+    readonly startScope: string | null;
+    /** The subprocess `<g>` lit as the scope the drop would join, if any. */
+    dropTarget: SVGGElement | null;
 }
 
 /**
@@ -163,8 +175,6 @@ interface DragState {
  *    can wire up later if the property panel surfaces grid affordances.
  *  - **Multi-select drag** -- single-element only. Marquee +
  *    multi-target drag land later.
- *  - **Drop-onto-container reparenting** -- elements have no parent
- *    concept yet at the BPMN-Lite level.
  *  - **Auto-scroll** -- drag near a viewport edge doesn't scroll the
  *    canvas. The F-5 wheel-pan + arrow-key pan already give the user
  *    that affordance via parallel pointer paths.
@@ -284,6 +294,7 @@ export class MoveElementController {
         document.addEventListener('pointerup', onUp);
         document.addEventListener('pointercancel', onCancel);
 
+        const mates = this.matesOf(elementId);
         this.dragState = {
             elementId,
             startPosition: { x: element.position.x, y: element.position.y },
@@ -301,7 +312,78 @@ export class MoveElementController {
             onCancel,
             workingPosition: { x: element.position.x, y: element.position.y },
             armed: false,
+            mates,
+            riders: this.ridersOf(elementId, mates),
+            startScope: element.parent ?? null,
+            dropTarget: null,
         };
+    }
+
+    /** What moves with each of these elements: its boundary events, its scope's contents and theirs. */
+    private carriedBy(movers: ReadonlyArray<string>): Set<string> {
+        const ids = new Set<string>();
+        const add = (id: string): void => {
+            for (const b of this.editor.attachedBoundaries(id)) ids.add(b.id);
+        };
+        for (const mover of movers) {
+            add(mover);
+            for (const child of this.editor.scopeDescendants(mover)) {
+                ids.add(child.id);
+                add(child.id);
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * The other selected elements a drag of this one moves too: none unless it is one of several selected; never one
+     * that already rides another moved element (inside a moved subprocess, or a moved activity's boundary event).
+     */
+    private matesOf(elementId: string): Array<{ id: string; start: BpmnPosition }> {
+        const selection = this.editor.selection;
+        if (!selection.hasElement(elementId) || selection.elementIds.length < 2) return [];
+        const picked = selection.elementIds.filter((id) => id !== elementId);
+        const carried = this.carriedBy([elementId, ...picked]);
+        const out: Array<{ id: string; start: BpmnPosition }> = [];
+        for (const id of picked) {
+            const el = this.editor.findElement(id);
+            if (el !== null && !carried.has(id)) out.push({ id, start: { x: el.position.x, y: el.position.y } });
+        }
+        return out;
+    }
+
+    /** The painted `<g>`s of what rides with the drag: the mates, and what each moved element carries. */
+    private ridersOf(elementId: string, mates: ReadonlyArray<{ id: string }> = []): Array<{ g: SVGGElement; start: BpmnPosition }> {
+        const ids = this.carriedBy([elementId, ...mates.map((m) => m.id)]);
+        for (const m of mates) ids.add(m.id);
+        ids.delete(elementId);
+        const out: Array<{ g: SVGGElement; start: BpmnPosition }> = [];
+        for (const id of ids) {
+            const el = this.editor.findElement(id);
+            const g = this.paintedGroupOf(id);
+            if (el !== null && g !== null) out.push({ g, start: { x: el.position.x, y: el.position.y } });
+        }
+        return out;
+    }
+
+    /** The painted `<g>` of the element with this id, matched by attribute value (no selector escaping needed). */
+    private paintedGroupOf(id: string): SVGGElement | null {
+        for (const node of Array.from(this.editor.canvasGroup.querySelectorAll<SVGGElement>('[data-element-id]'))) {
+            if (node.getAttribute('data-element-id') === id) return node;
+        }
+        return null;
+    }
+
+    /** Lights the subprocess the drop would join; nothing when it would stay in its scope or go to the root. */
+    private markDropTarget(drag: DragState): void {
+        const scope = this.editor.scopeForMove(drag.elementId, drag.workingPosition);
+        const next = scope !== null && scope !== drag.startScope
+            ? this.paintedGroupOf(scope)
+            : null;
+        if (next === drag.dropTarget) return;
+        drag.dropTarget?.classList.remove('coolms-designer__bpmn-element--drop-target');
+        next?.classList.add('coolms-designer__bpmn-element--drop-target');
+        drag.dropTarget = next;
     }
 
     /**
@@ -420,6 +502,10 @@ export class MoveElementController {
             'transform',
             `translate(${newX},${newY})`,
         );
+        for (const rider of this.dragState.riders) {
+            rider.g.setAttribute('transform', `translate(${rider.start.x + worldDx},${rider.start.y + worldDy})`);
+        }
+        if (this.dragState.mates.length === 0) this.markDropTarget(this.dragState);
     }
 
     private onPointerUp(ev: PointerEvent): void {
@@ -431,6 +517,8 @@ export class MoveElementController {
         const elementId = drag.elementId;
         const startPosition = drag.startPosition;
         const elementLabel = drag.elementLabel;
+        const startScope = drag.startScope;
+        const mates = drag.mates;
         this.cancelDrag();
         if (!wasArmed) return; // click-to-select, not a move
         // No-op move -- pointer ended exactly where it started. Don't
@@ -441,6 +529,18 @@ export class MoveElementController {
         ) {
             return;
         }
+        if (mates.length > 0) {
+            // Several selected: all move by the same delta, one undo step; their scopes stay as they were.
+            const dx = finalPosition.x - startPosition.x;
+            const dy = finalPosition.y - startPosition.y;
+            this.editor.commandStack.execute(new MoveElementsCommand(this.editor, [
+                { id: elementId, from: startPosition, to: finalPosition },
+                ...mates.map((m) => ({ id: m.id, from: m.start, to: { x: m.start.x + dx, y: m.start.y + dy } })),
+            ]));
+            return;
+        }
+        // Dropped inside a subprocess it was not in, or out of the one it was in: it joins that scope.
+        const endScope = this.editor.scopeForMove(elementId, finalPosition);
         this.editor.commandStack.execute(
             new MoveElementCommand(
                 this.editor,
@@ -448,6 +548,7 @@ export class MoveElementController {
                 startPosition,
                 finalPosition,
                 elementLabel,
+                endScope !== startScope ? { from: startScope, to: endScope } : undefined,
             ),
         );
     }
@@ -494,6 +595,10 @@ export class MoveElementController {
         this.dragState.elementG.classList.remove(
             'coolms-designer__bpmn-element--dragging',
         );
+        for (const rider of this.dragState.riders) {
+            rider.g.setAttribute('transform', `translate(${rider.start.x},${rider.start.y})`);
+        }
+        this.dragState.dropTarget?.classList.remove('coolms-designer__bpmn-element--drop-target');
         this.dragState = null;
     }
 }

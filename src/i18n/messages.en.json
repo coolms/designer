@@ -134,6 +134,7 @@
     "designer.command.editElementTyped": "Edit %type% %property%",
     "designer.command.editFlow": "Edit flow %property%",
     "designer.command.moveElement": "Move %element%",
+    "designer.command.moveElements": "Move %count% elements",
     "designer.command.rerouteFlow": "Reroute Flow",
     "designer.command.sm.addState": "Add state %id%",
     "designer.command.sm.addTransition": "Add transition %name%",

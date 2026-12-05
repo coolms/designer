@@ -762,6 +762,13 @@
     opacity: 0.85;
 }
 
+/* The subprocess a dragged element would join on drop. */
+.coolms-designer__bpmn-element--drop-target > rect:first-of-type {
+    stroke: var(--coolms-designer-accent, #2563eb);
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
+}
+
 .coolms-designer__bpmn-label {
     font: 500 12px/1.2 system-ui, -apple-system, BlinkMacSystemFont,
         "Segoe UI", "Helvetica Neue", Arial, sans-serif;
@@ -1438,4 +1445,13 @@
     --coolms-designer-banner-bg:         #243044;
     --coolms-designer-banner-fg:         #e8edf4;
     --coolms-designer-dmn-output-bg:     #14331f;
+}
+
+/* The marquee a drag on empty canvas draws to select the elements inside it. */
+.coolms-designer__bpmn-marquee {
+    fill: color-mix(in srgb, var(--coolms-designer-accent, #2563eb) 8%, transparent);
+    stroke: var(--coolms-designer-accent, #2563eb);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+    vector-effect: non-scaling-stroke;
 }
