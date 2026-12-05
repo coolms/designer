@@ -23,6 +23,7 @@ import type { BpmnPosition } from './types.js';
  */
 export class MoveElementCommand implements Command {
     readonly label: string;
+    private routesBefore: ReadonlyMap<string, ReadonlyArray<BpmnPosition> | undefined> | null = null;
 
     constructor(
         private readonly editor: BpmnLiteEditor,
@@ -38,11 +39,14 @@ export class MoveElementCommand implements Command {
     }
 
     apply(): void {
+        // The hand-placed routes as they were, so undo puts back the exact route even where the move put a bend in.
+        this.routesBefore = this.editor.manualRoutes();
         this.editor.updateElementPosition(this.elementId, this.toPosition);
     }
 
     revert(): void {
         this.editor.updateElementPosition(this.elementId, this.fromPosition);
+        if (this.routesBefore !== null) this.editor.restoreManualRoutes(this.routesBefore);
     }
 
     /** Test affordance -- the element id this command targets. */

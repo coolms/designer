@@ -254,11 +254,18 @@ describe('WaypointDragController', () => {
         const flow = editor.findFlow('f1')!;
         expect(flow.waypoints).toBeDefined();
         const wps = flow.waypoints!;
-        // Waypoint at index 1 was moved to (280, 30); others verbatim.
-        expect(wps[0]).toEqual(wpsBefore[0]);
-        expect(wps[1]).toEqual({ x: 280, y: 30 });
-        expect(wps[2]).toEqual(wpsBefore[2]);
-        expect(wps[3]).toEqual(wpsBefore[3]);
+        // The bend went to (280, 30) and the route stayed orthogonal: its free neighbour followed across, and a bend
+        // went in beside the pinned source end, which keeps leaving the way it did.
+        expect(wps).toEqual([
+            wpsBefore[0],
+            { x: 280, y: 140 },
+            { x: 280, y: 30 },
+            { x: 280, y: 140 },
+            wpsBefore[3],
+        ]);
+        for (let i = 0; i + 1 < wps.length; i += 1) {
+            expect(wps[i]!.x === wps[i + 1]!.x || wps[i]!.y === wps[i + 1]!.y).toBe(true);
+        }
 
         // Undo restores the auto-route (no waypoints slot).
         commands.undo();
@@ -397,13 +404,13 @@ describe('WaypointDragController', () => {
         );
 
         const after1 = editor.findFlow('f1')!.waypoints!;
-        expect(after1[1]).toEqual({ x: 280, y: 30 });
+        expect(after1[2]).toEqual({ x: 280, y: 30 });
         controller.dispose();
 
         // Second drag from a fresh controller now uses the manual chain.
         controller = new WaypointDragController({ editor, flowId: 'f1' });
-        handle = controller.handleElements[0]!;
-        // Handle should sit at the updated (280, 30) position.
+        handle = controller.handleElements[1]!;
+        // The moved bend (now the second middle point) sits at (280, 30).
         expect(parseFloat(handle.getAttribute('cx') ?? '')).toBe(280);
         expect(parseFloat(handle.getAttribute('cy') ?? '')).toBe(30);
 
