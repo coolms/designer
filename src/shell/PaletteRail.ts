@@ -7,7 +7,10 @@
  * the canvas is measured beside it.
  *
  * A switch at its top shows the tiles with their names (two to a row) or as icons only (one narrow column, more room
- * for the canvas). Each tile keeps its name as its accessible name and tooltip either way. The rail does not keep the
+ * for the canvas). Each tile keeps its name as its accessible name either way; with icons only, pointing at a tile or
+ * focusing it shows its name in a tooltip beside the rail (drawn on the page, so it escapes the rail's scrolling box,
+ * and in place of the browser's own title tooltip, which would show the same name a second time); Escape dismisses it.
+ * The tile keeps its aria-label throughout, so its name is announced whatever the tooltip does. The rail does not keep the
  * choice: it starts from `labels` and tells `onLabelsChange`, so the host keeps it where the person's other
  * preferences live.
  *
@@ -26,6 +29,9 @@ export interface PaletteRailOptions {
 }
 
 const ICONS_ONLY = 'coolms-designer__palette-rail--icons';
+const TILE = '.coolms-designer__palette-button';
+/** Where a tile's own title waits while the rail's tooltip stands in for it. */
+const TITLE_KEPT = 'data-rail-title';
 
 /** Four squares: the tiles as icons only. */
 const ICONS_GLYPH =
@@ -41,6 +47,10 @@ export class PaletteRail {
     private readonly toggle: HTMLButtonElement;
     private readonly onLabelsChange: ((labels: boolean) => void) | undefined;
     private readonly onToggleClick: () => void;
+    private readonly tip: HTMLElement;
+    private readonly onTipShow: (ev: Event) => void;
+    private readonly onTipHide: (ev: Event) => void;
+    private readonly onTipKey: (ev: KeyboardEvent) => void;
     private labels_: boolean;
     private disposed = false;
 
@@ -71,8 +81,34 @@ export class PaletteRail {
         this.tiles = doc.createElement('div');
         this.tiles.classList.add('coolms-designer__palette-rail-tiles');
         this.rail.appendChild(this.tiles);
+        this.tip = doc.createElement('div');
+        this.tip.classList.add('coolms-designer__palette-rail-tip');
+        this.tip.setAttribute('role', 'tooltip');
+        this.tip.hidden = true;
+        this.onTipShow = (ev: Event): void => this.showTip(ev);
+        this.onTipHide = (): void => this.hideTip();
+        // Escape dismisses the tooltip; only taken while one shows, so Escape elsewhere is the editor's as before.
+        this.onTipKey = (ev: KeyboardEvent): void => {
+            if (ev.key !== 'Escape' || this.tip.hidden) return;
+            this.hideTip();
+            ev.stopPropagation();
+        };
+        this.tiles.addEventListener('keydown', this.onTipKey);
+        this.tiles.addEventListener('pointerover', this.onTipShow);
+        this.tiles.addEventListener('focusin', this.onTipShow);
+        this.tiles.addEventListener('pointerout', this.onTipHide);
+        this.tiles.addEventListener('focusout', this.onTipHide);
+        this.tiles.addEventListener('pointerdown', this.onTipHide);
+        this.rail.addEventListener('scroll', this.onTipHide);
         this.render();
         body.insertBefore(this.rail, body.firstChild);
+        // Beside the rail, in the editor's own element (its tokens apply there); fixed, so no scrolling box clips it.
+        (body.closest('.coolms-designer') ?? body).appendChild(this.tip);
+    }
+
+    /** The tooltip shown beside a tile with icons only (test affordance). */
+    get tooltip(): HTMLElement {
+        return this.tip;
     }
 
     /** The rail itself. */
@@ -102,11 +138,54 @@ export class PaletteRail {
         if (this.disposed) return;
         this.disposed = true;
         this.toggle.removeEventListener('click', this.onToggleClick);
+        this.tiles.removeEventListener('pointerover', this.onTipShow);
+        this.tiles.removeEventListener('focusin', this.onTipShow);
+        this.tiles.removeEventListener('pointerout', this.onTipHide);
+        this.tiles.removeEventListener('focusout', this.onTipHide);
+        this.tiles.removeEventListener('pointerdown', this.onTipHide);
+        this.tiles.removeEventListener('keydown', this.onTipKey);
+        this.rail.removeEventListener('scroll', this.onTipHide);
+        this.tip.remove();
         this.rail.remove();
+    }
+
+    /** With icons only: the tile's name beside it, in place of its own title tooltip. */
+    private showTip(ev: Event): void {
+        if (this.disposed || this.labels_ || !(ev.target instanceof Element)) return;
+        const tile = ev.target.closest<HTMLElement>(TILE);
+        if (tile === null || !this.tiles.contains(tile)) return;
+        const name = tile.getAttribute('aria-label') ?? tile.getAttribute(TITLE_KEPT) ?? tile.getAttribute('title');
+        if (name === null || name === '') return;
+        const title = tile.getAttribute('title');
+        if (title !== null) {
+            tile.setAttribute(TITLE_KEPT, title);
+            tile.removeAttribute('title');
+        }
+        const box = tile.getBoundingClientRect();
+        this.tip.textContent = name;
+        this.tip.style.left = `${Math.round(box.right + 8)}px`;
+        this.tip.style.top = `${Math.round(box.top + box.height / 2)}px`;
+        this.tip.hidden = false;
+    }
+
+    private hideTip(): void {
+        this.tip.hidden = true;
+    }
+
+    /** Names shown again: each tile gets its own title back. */
+    private restoreTitles(): void {
+        for (const tile of Array.from(this.tiles.querySelectorAll<HTMLElement>(`[${TITLE_KEPT}]`))) {
+            tile.setAttribute('title', tile.getAttribute(TITLE_KEPT) ?? '');
+            tile.removeAttribute(TITLE_KEPT);
+        }
     }
 
     private render(): void {
         this.rail.classList.toggle(ICONS_ONLY, !this.labels_);
         this.toggle.setAttribute('aria-pressed', String(!this.labels_));
+        if (this.labels_) {
+            this.hideTip();
+            this.restoreTitles();
+        }
     }
 }

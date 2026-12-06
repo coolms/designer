@@ -39,6 +39,14 @@ describe('the body row: rail, canvas, properties side by side', () => {
         expect(declaration(body('.coolms-designer__canvas'), 'min-width')).toBe('0');
     });
 
+    it('presses the rail switch in the host selected colours, never the engine blue', () => {
+        const pressed = body('.coolms-designer__palette-rail-toggle[aria-pressed="true"]');
+        expect(declaration(pressed, 'background')).toBe('var(--cms-selected-light, var(--coolms-designer-accent-wash))');
+        expect(declaration(pressed, 'border-color')).toBe('var(--cms-selected, var(--coolms-designer-accent))');
+        expect(declaration(pressed, 'color')).toBe('var(--cms-selected-text, var(--coolms-designer-accent-strong))');
+        expect(body('.coolms-designer__palette-rail-toggle:hover')).not.toContain('accent');
+    });
+
     it('draws the rail as one narrow column of icons when its names are off', () => {
         expect(declaration(body('.coolms-designer__palette-rail--icons'), 'width')).toBe('64px');
         expect(declaration(body('.coolms-designer__palette-rail--icons .coolms-designer__palette-label'), 'display')).toBe('none');
