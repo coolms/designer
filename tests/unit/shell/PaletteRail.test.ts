@@ -57,6 +57,40 @@ describe('PaletteRail', () => {
         expect(() => rail.destroy()).not.toThrow();
     });
 
+    it('switches its tiles between names and icons only, and tells the host each time', () => {
+        host = document.createElement('div');
+        document.body.appendChild(host);
+        const told: boolean[] = [];
+        editor = createEditor(host, { surface: 'bpmn-lite', paletteRail: { onLabelsChange: (labels) => told.push(labels) } });
+        const rail = editor.paletteRail!;
+        const toggle = rail.element.querySelector<HTMLButtonElement>('.coolms-designer__palette-rail-toggle')!;
+
+        expect(rail.labels).toBe(true);
+        expect(toggle.getAttribute('aria-label')).toBe('Icons only');
+        expect(toggle.getAttribute('aria-pressed')).toBe('false');
+        expect(rail.element.classList.contains('coolms-designer__palette-rail--icons')).toBe(false);
+
+        toggle.click();
+        expect(rail.labels).toBe(false);
+        expect(toggle.getAttribute('aria-pressed')).toBe('true');
+        expect(rail.element.classList.contains('coolms-designer__palette-rail--icons')).toBe(true);
+        toggle.click();
+        expect(rail.labels).toBe(true);
+        expect(told).toEqual([false, true]);
+    });
+
+    it('starts as the host restores it, and a restore tells no one', () => {
+        const body = document.createElement('div');
+        const told: boolean[] = [];
+        const rail = new PaletteRail(body, { labels: false, onLabelsChange: (labels) => told.push(labels) });
+
+        expect(rail.element.classList.contains('coolms-designer__palette-rail--icons')).toBe(true);
+        rail.setLabels(true);
+        expect(rail.element.classList.contains('coolms-designer__palette-rail--icons')).toBe(false);
+        expect(told).toEqual([]);
+        rail.destroy();
+    });
+
     it('on its own, it puts itself first in its body', () => {
         const body = document.createElement('div');
         body.appendChild(document.createElement('svg'));

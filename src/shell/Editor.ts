@@ -35,6 +35,7 @@ import { Canvas } from '../canvas/index.js';
 import { Graph } from '../model/index.js';
 import { Selection } from '../property-panel/Selection.js';
 import { PaletteRail } from './PaletteRail.js';
+import type { PaletteRailOptions } from './PaletteRail.js';
 import { Sidebar } from './Sidebar.js';
 import { Toolbar } from './Toolbar.js';
 import { XRefs } from './XRefs.js';
@@ -179,9 +180,11 @@ export interface EditorOptions {
 
     /**
      * A palette rail on the left of the canvas, for a surface whose element palette stands beside the canvas (the
-     * properties stay on the right). Default false: the palette mounts into `toolbar.paletteHost`.
+     * properties stay on the right). Default false: the palette mounts into `toolbar.paletteHost`. An object asks for
+     * the rail too, and says whether its tiles start with their names or as icons only (`labels`, default true) and
+     * whom to tell when the person switches (`onLabelsChange`), so the host can keep the choice.
      */
-    readonly paletteRail?: boolean;
+    readonly paletteRail?: boolean | Pick<PaletteRailOptions, 'labels' | 'onLabelsChange'>;
 }
 
 /**
@@ -437,8 +440,9 @@ export function createEditor(host: HTMLElement, options: EditorOptions): Editor 
     root.appendChild(body);
 
     // The palette rail leads the body's row, before the canvas; the sidebar (properties) ends it.
-    if (options.paletteRail === true) {
-        paletteRail = new PaletteRail(body, { t });
+    if (options.paletteRail !== undefined && options.paletteRail !== false) {
+        const rail = options.paletteRail === true ? {} : options.paletteRail;
+        paletteRail = new PaletteRail(body, { t, ...rail });
     }
 
     if (!(options.hideSidebar ?? false)) {

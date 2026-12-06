@@ -181,6 +181,7 @@
     "designer.option.timer": "Timer",
     "designer.option.userTask": "User task",
     "designer.palette.boundaryEvent": "%subtype% Boundary",
+    "designer.palette.iconsOnly": "Icons only",
     "designer.palette.rail": "Elements",
     "designer.palette.catchEvent": "%subtype% Event",
     "designer.palette.kind.boundaryEvent": "Boundary Event",
