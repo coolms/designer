@@ -151,6 +151,14 @@ describe('renderDiagram', () => {
         expect(view.toSvg()).not.toContain('translate(999,999)');
     });
 
+    it('draws no editing grid: its 100000-unit rect would become the picture and its bounds', () => {
+        view = renderDiagram(mountHost(), { surface: 'bpmn-lite', model: bpmnModel() });
+        expect(host!.querySelector('.coolms-designer__bpmn-grid')).toBeNull();
+        const svg = view.toSvg()!;
+        expect(svg).not.toContain('coolms-designer__bpmn-grid');
+        expect(svg).not.toContain('<pattern');
+    });
+
     it('honours a custom pad', () => {
         view = renderDiagram(mountHost(), { surface: 'bpmn-lite', model: bpmnModel() });
 
