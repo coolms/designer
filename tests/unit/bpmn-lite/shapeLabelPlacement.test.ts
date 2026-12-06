@@ -103,6 +103,24 @@ describe('BpmnLiteEditor places shape labels', () => {
         editor.dispose();
     });
 
+    it('inside a subprocess, the subprocess around it is no obstacle: the label still leaves a crossing flow', () => {
+        const inner: BpmnElement = { ...gateway, parent: 'sp' };
+        const editor = new BpmnLiteEditor({
+            host, commands: new CommandStack(), svgGroup,
+            initialModel: {
+                processId: 'process.labels',
+                elements: [
+                    { id: 'sp', type: 'subProcess', position: { x: 0, y: 0 }, size: { width: 400, height: 500 } },
+                    inner,
+                    { id: 't', type: 'task', position: { x: 75, y: 300 }, size: { width: 100, height: 80 }, label: 'Ship', parent: 'sp' },
+                ],
+                flows: [{ id: 'f', source: 'g', target: 't', waypoints: down }],
+            },
+        });
+        expect(labelOf('g').getAttribute('data-label-side')).toBe('above');
+        editor.dispose();
+    });
+
     it('keeps the label below when no flow crosses it', () => {
         const editor = new BpmnLiteEditor({
             host, commands: new CommandStack(), svgGroup,

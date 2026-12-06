@@ -1263,6 +1263,17 @@ export class BpmnLiteEditor {
 
         return root;
     }
+    /** The subprocesses an element sits in, at any depth. */
+    private scopeAncestors(element: BpmnElement): Set<string> {
+        const out = new Set<string>();
+        let cursor = element.parent;
+        while (cursor !== undefined && !out.has(cursor)) {
+            out.add(cursor);
+            cursor = this.state_.elements.find((e) => e.id === cursor)?.parent;
+        }
+        return out;
+    }
+
 
     /**
      * Moves each label drawn under its shape (events, gateways) to the first side, below, above, right or left, that no
@@ -1286,7 +1297,9 @@ export class BpmnLiteEditor {
             const element = elementsById.get(node.getAttribute('data-element-id') ?? '');
             const text = node.querySelector<SVGTextElement>(':scope > text[data-label-placement="below"]');
             if (element === undefined || text === null) continue;
-            const { side } = chooseShapeLabelSide(element, labelBlockOf(text), { routes, shapes, placed });
+            // The subprocesses it sits in are around it on every side: never in the way of its label.
+            const around = this.scopeAncestors(element);
+            const { side } = chooseShapeLabelSide(element, labelBlockOf(text), { routes, shapes: shapes.filter((s) => !around.has(s.id)), placed });
             moveShapeLabel(text, element.size, side);
         }
         return placed;
