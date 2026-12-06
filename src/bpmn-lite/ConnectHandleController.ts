@@ -206,11 +206,18 @@ export class ConnectHandleController {
      * a drag is in flight (the handle is hidden then) or while
      * suppressed (an explicit modal tool owns the canvas). Keeps the
      * handle put when the cursor is over the handle itself -- otherwise
-     * moving onto it to grab it would immediately hide it.
+     * moving onto it to grab it would immediately hide it. Hidden while a
+     * button is held: an element being moved (or a marquee) passes under
+     * the cursor, and the handle would hang where the element was, since
+     * the model does not move until the drop.
      */
     private handleHoverMove(ev: PointerEvent): void {
         if (this.disposed) return;
         if (this.dragState !== null) return;
+        if (ev.buttons !== 0) {
+            this.hideHandle();
+            return;
+        }
         if (this.isSuppressed()) {
             this.hideHandle();
             return;
