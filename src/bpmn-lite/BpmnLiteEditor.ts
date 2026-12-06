@@ -431,11 +431,12 @@ export class BpmnLiteEditor {
      * never the element itself nor one inside it. Null is the process root. A boundary event keeps no scope of its
      * own (it rides its host), so it answers its current one.
      */
-    scopeForMove(id: string, position: BpmnPosition): string | null {
+    scopeForMove(id: string, position: BpmnPosition, alsoMoving: ReadonlySet<string> = new Set()): string | null {
         const element = this.findElement(id);
         if (element === null) return null;
         if (element.type === 'boundaryEvent') return element.parent ?? null;
-        const excluded = new Set([id, ...this.scopeDescendants(id).map((e) => e.id)]);
+        // Never itself, a scope inside it, nor one moving along with it in the same drag.
+        const excluded = new Set([id, ...this.scopeDescendants(id).map((e) => e.id), ...alsoMoving]);
         const centre = { x: position.x + element.size.width / 2, y: position.y + element.size.height / 2 };
         let best: BpmnElement | null = null;
         let bestDepth = -1;

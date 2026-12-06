@@ -126,6 +126,39 @@ describe('multi-selection: pick several, move them together, connections follow'
         expect(editor.selection.elementIds).toEqual([]);
     });
 
+    it('dragging a child whose subprocess is selected too moves it once, with its subprocess', () => {
+        click('sp');
+        click('inner', { shiftKey: true });
+        dragBy('inner', 20, 0);
+        expect(editor.findElement('sp')!.position).toEqual({ x: 120, y: 300 });
+        expect(editor.findElement('inner')!.position).toEqual({ x: 170, y: 350 });
+        editor.commandStack.undo();
+        expect(editor.findElement('inner')!.position).toEqual({ x: 150, y: 350 });
+    });
+
+    it('a group dropped inside a subprocess joins it; undo takes it back out', () => {
+        click('a');
+        click('b', { shiftKey: true });
+        // a's centre from (150,140) to (200,390) and b's from (350,140) to (400,390): both inside sp (100..400, 300..500).
+        dragBy('a', 50, 250);
+        expect(editor.findElement('a')!.parent).toBe('sp');
+        expect(editor.findElement('b')!.parent).toBe('sp');
+        editor.commandStack.undo();
+        expect(editor.findElement('a')!.parent).toBeUndefined();
+        expect(editor.findElement('b')!.parent).toBeUndefined();
+    });
+
+    it('a hand-routed flow between two moved shapes shifts with them, and undo puts its route back', () => {
+        const route = [{ x: 200, y: 140 }, { x: 250, y: 140 }, { x: 250, y: 120 }, { x: 300, y: 120 }];
+        editor.updateFlowWaypoints('ab', route);
+        click('a');
+        click('b', { shiftKey: true });
+        dragBy('a', 0, -60);
+        expect(editor.findFlow('ab')!.waypoints).toEqual(route.map((p) => ({ x: p.x, y: p.y - 60 })));
+        editor.commandStack.undo();
+        expect(editor.findFlow('ab')!.waypoints).toEqual(route);
+    });
+
     it('a single drag still moves one element alone', () => {
         click('a');
         dragBy('a', 0, 150);

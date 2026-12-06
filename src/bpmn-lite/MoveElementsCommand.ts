@@ -7,29 +7,45 @@ export interface ElementMove {
     readonly id: string;
     readonly from: BpmnPosition;
     readonly to: BpmnPosition;
+    /** The scope change its drop makes (a subprocess id, null for the root), when it left its scope. */
+    readonly scope?: { readonly from: string | null; readonly to: string | null };
 }
 
 /**
  * Moves several selected elements together, one undo step. Each moves through
  * {@link BpmnLiteEditor.updateElementPosition}, so its boundary events and, for a subprocess, its contents come along,
- * and the connections are routed again on paint. The moves name only elements that ride no other moved element, so
- * nothing moves twice. Undo moves them back in the reverse order.
+ * and the automatic connections are routed again on paint. The moves name only elements that ride no other moved
+ * element, so nothing moves twice. A hand-routed flow whose two ends both moved (`moved` lists every element that
+ * moved, the riders included) shifts whole by the same delta. Undo puts everything back in the reverse order.
  */
 export class MoveElementsCommand implements Command {
     readonly label: string;
+    private shifted: Array<{ id: string; route: ReadonlyArray<BpmnPosition> }> = [];
 
     constructor(
         private readonly editor: BpmnLiteEditor,
         private readonly moves: ReadonlyArray<ElementMove>,
+        private readonly moved: ReadonlySet<string> = new Set(moves.map((m) => m.id)),
     ) {
         this.label = editor.t('designer.command.moveElements', { count: String(moves.length) });
     }
 
     apply(): void {
+        const first = this.moves[0];
+        const delta = first === undefined ? { x: 0, y: 0 } : { x: first.to.x - first.from.x, y: first.to.y - first.from.y };
+        this.shifted = this.editor.state.flows
+            .filter((f) => f.waypoints !== undefined && this.moved.has(f.source) && this.moved.has(f.target))
+            .map((f) => ({ id: f.id, route: [...f.waypoints!] }));
         for (const m of this.moves) this.editor.updateElementPosition(m.id, m.to);
+        for (const m of this.moves) if (m.scope !== undefined) this.editor.updateElementScope(m.id, m.scope.to);
+        for (const s of this.shifted) {
+            this.editor.updateFlowWaypoints(s.id, s.route.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y })));
+        }
     }
 
     revert(): void {
+        for (const s of this.shifted) this.editor.updateFlowWaypoints(s.id, s.route);
+        for (const m of [...this.moves].reverse()) if (m.scope !== undefined) this.editor.updateElementScope(m.id, m.scope.from);
         for (const m of [...this.moves].reverse()) this.editor.updateElementPosition(m.id, m.from);
     }
 

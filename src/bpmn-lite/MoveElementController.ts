@@ -343,6 +343,7 @@ export class MoveElementController {
         const selection = this.editor.selection;
         if (!selection.hasElement(elementId) || selection.elementIds.length < 2) return [];
         const picked = selection.elementIds.filter((id) => id !== elementId);
+        // Never one that rides another moved element: it moves with that one (the dragged element included).
         const carried = this.carriedBy([elementId, ...picked]);
         const out: Array<{ id: string; start: BpmnPosition }> = [];
         for (const id of picked) {
@@ -530,13 +531,23 @@ export class MoveElementController {
             return;
         }
         if (mates.length > 0) {
-            // Several selected: all move by the same delta, one undo step; their scopes stay as they were.
+            // Several selected: the top-level ones move by the same delta, one undo step (the dragged element too,
+            // unless it rides a selected subprocess); each joins the scope under its new place, never one moving along.
             const dx = finalPosition.x - startPosition.x;
             const dy = finalPosition.y - startPosition.y;
-            this.editor.commandStack.execute(new MoveElementsCommand(this.editor, [
-                { id: elementId, from: startPosition, to: finalPosition },
-                ...mates.map((m) => ({ id: m.id, from: m.start, to: { x: m.start.x + dx, y: m.start.y + dy } })),
-            ]));
+            const grabbedRides = this.carriedBy(mates.map((m) => m.id)).has(elementId);
+            const movers = [
+                ...(grabbedRides ? [] : [{ id: elementId, start: startPosition }]),
+                ...mates,
+            ];
+            const moved = new Set([...movers.map((m) => m.id), ...this.carriedBy(movers.map((m) => m.id))]);
+            const moves = movers.map((m) => {
+                const to = { x: m.start.x + dx, y: m.start.y + dy };
+                const from = this.editor.findElement(m.id)?.parent ?? null;
+                const into = this.editor.scopeForMove(m.id, to, moved);
+                return { id: m.id, from: m.start, to, ...(into !== from ? { scope: { from, to: into } } : {}) };
+            });
+            this.editor.commandStack.execute(new MoveElementsCommand(this.editor, moves, moved));
             return;
         }
         // Dropped inside a subprocess it was not in, or out of the one it was in: it joins that scope.
