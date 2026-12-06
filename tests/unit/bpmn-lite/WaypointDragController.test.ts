@@ -254,15 +254,10 @@ describe('WaypointDragController', () => {
         const flow = editor.findFlow('f1')!;
         expect(flow.waypoints).toBeDefined();
         const wps = flow.waypoints!;
-        // The bend went to (280, 30) and the route stayed orthogonal: its free neighbour followed across, and a bend
-        // went in beside the pinned source end, which keeps leaving the way it did.
-        expect(wps).toEqual([
-            wpsBefore[0],
-            { x: 280, y: 140 },
-            { x: 280, y: 30 },
-            { x: 280, y: 140 },
-            wpsBefore[3],
-        ]);
+        // The two shapes are level, so the route is a straight line between two pinned ends: lifting its bend to
+        // (280, 30) would need a hump the drag cannot size, and the route would turn back on itself. The bend moves
+        // along the line instead, which leaves the line as it was.
+        expect(wps).toEqual([wpsBefore[0], wpsBefore[3]]);
         for (let i = 0; i + 1 < wps.length; i += 1) {
             expect(wps[i]!.x === wps[i + 1]!.x || wps[i]!.y === wps[i + 1]!.y).toBe(true);
         }
@@ -374,46 +369,39 @@ describe('WaypointDragController', () => {
     });
 
     it('subsequent reroute drags use the updated waypoint chain as the baseline', () => {
-        // First drag: move waypoint 1 from auto-route position to (280, 30).
-        let controller = new WaypointDragController({
-            editor,
-            flowId: 'f1',
-        });
+        // b below a: the auto route is a Z, (200,140) -> (300,140) -> (300,340) -> (400,340).
+        editor.updateElementPosition('b', { x: 400, y: 300 });
+        let controller = new WaypointDragController({ editor, flowId: 'f1' });
         let handle = controller.handleElements[0]!;
-        handle.dispatchEvent(
-            new PointerEvent('pointerdown', {
-                button: 0,
-                clientX: 250,
-                clientY: 50,
-                bubbles: true,
-            }),
-        );
-        document.dispatchEvent(
-            new PointerEvent('pointermove', {
-                clientX: 280,
-                clientY: 30,
-                bubbles: true,
-            }),
-        );
-        document.dispatchEvent(
-            new PointerEvent('pointerup', {
-                clientX: 280,
-                clientY: 30,
-                bubbles: true,
-            }),
-        );
+        handle.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 300, clientY: 140, bubbles: true }));
+        // Its first bend dragged left and down: the Z's middle leg moves to x 250; the pinned source keeps its exit.
+        document.dispatchEvent(new PointerEvent('pointermove', { clientX: 250, clientY: 200, bubbles: true }));
+        document.dispatchEvent(new PointerEvent('pointerup', { clientX: 250, clientY: 200, bubbles: true }));
 
         const after1 = editor.findFlow('f1')!.waypoints!;
-        expect(after1[2]).toEqual({ x: 280, y: 30 });
+        expect(after1).toEqual([{ x: 200, y: 140 }, { x: 250, y: 140 }, { x: 250, y: 340 }, { x: 400, y: 340 }]);
         controller.dispose();
 
-        // Second drag from a fresh controller now uses the manual chain.
+        // A fresh controller paints its handles on the stored chain.
         controller = new WaypointDragController({ editor, flowId: 'f1' });
-        handle = controller.handleElements[1]!;
-        // The moved bend (now the second middle point) sits at (280, 30).
-        expect(parseFloat(handle.getAttribute('cx') ?? '')).toBe(280);
-        expect(parseFloat(handle.getAttribute('cy') ?? '')).toBe(30);
+        handle = controller.handleElements[0]!;
+        expect(parseFloat(handle.getAttribute('cx') ?? '')).toBe(250);
+        expect(parseFloat(handle.getAttribute('cy') ?? '')).toBe(140);
+        controller.dispose();
+    });
 
+    it('a stored route with three points in a row stays orthogonal when its bend is dragged', () => {
+        // (200,140) -> (250,140) -> (300,140) -> (300,340) -> (400,340): (250,140) bends nothing.
+        editor.updateElementPosition('b', { x: 400, y: 300 });
+        editor.updateFlowWaypoints('f1', [{ x: 200, y: 140 }, { x: 250, y: 140 }, { x: 300, y: 140 }, { x: 300, y: 340 }, { x: 400, y: 340 }]);
+        const controller = new WaypointDragController({ editor, flowId: 'f1' });
+        // Handles are painted on the route without the point that bends nothing: the Z's two bends.
+        expect(controller.handleElements.map((h) => [h.getAttribute('cx'), h.getAttribute('cy')])).toEqual([['300', '140'], ['300', '340']]);
+        controller.handleElements[0]!.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 300, clientY: 140, bubbles: true }));
+        document.dispatchEvent(new PointerEvent('pointermove', { clientX: 340, clientY: 140, bubbles: true }));
+        document.dispatchEvent(new PointerEvent('pointerup', { clientX: 340, clientY: 140, bubbles: true }));
+        const wps = editor.findFlow('f1')!.waypoints!;
+        expect(wps).toEqual([{ x: 200, y: 140 }, { x: 340, y: 140 }, { x: 340, y: 340 }, { x: 400, y: 340 }]);
         controller.dispose();
     });
 });

@@ -1,7 +1,7 @@
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import { SVG_NS } from './renderers/svg.js';
 import { waypointsToPathD } from './renderers/routing.js';
-import { movePointOrthogonally, simplifyRoute } from './renderers/orthogonalEdit.js';
+import { dragBaseRoute, movePointOrthogonally, simplifyRoute } from './renderers/orthogonalEdit.js';
 import type { BpmnPosition } from './types.js';
 import { UpdateFlowWaypointsCommand } from './UpdateFlowWaypointsCommand.js';
 
@@ -160,7 +160,7 @@ export class WaypointDragController {
     }
 
     private paintHandles(): void {
-        const waypoints = this.editor.resolveFlowWaypoints(this.flowId);
+        const waypoints = this.dragBase();
         if (waypoints === null) return;
         if (waypoints.length < 3) return; // no middle waypoints
         const flowG = this.findFlowGroup();
@@ -197,7 +197,7 @@ export class WaypointDragController {
         ev.stopPropagation();
         ev.preventDefault();
 
-        const startingWaypoints = this.editor.resolveFlowWaypoints(this.flowId);
+        const startingWaypoints = this.dragBase();
         if (startingWaypoints === null) return;
         const flowG = this.findFlowGroup();
         if (flowG === null) return;
@@ -276,6 +276,12 @@ export class WaypointDragController {
      * manually + matches on the `data-flow-id` attribute -- avoids a
      * `CSS.escape` dependency that jsdom doesn't always polyfill.
      */
+    /** The route handles are painted on and a drag starts from: see {@link dragBaseRoute}. */
+    private dragBase(): BpmnPosition[] | null {
+        const route = this.editor.resolveFlowWaypoints(this.flowId);
+        return route === null ? null : dragBaseRoute(route);
+    }
+
     private findFlowGroup(): SVGGElement | null {
         const flowsRoot = this.editor.paintedFlowsElement;
         if (flowsRoot === null) return null;

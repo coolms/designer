@@ -4,6 +4,7 @@ import { CommandStack } from '../../../src/canvas/CommandStack.js';
 import { BpmnLiteEditor } from '../../../src/bpmn-lite/BpmnLiteEditor.js';
 import { MoveElementCommand } from '../../../src/bpmn-lite/MoveElementCommand.js';
 import {
+    doublesBack,
     moveEndOrthogonally,
     movePointOrthogonally,
     simplifyRoute,
@@ -37,6 +38,14 @@ describe('movePointOrthogonally', () => {
         const straight = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }];
         const out = movePointOrthogonally(straight, 2, { x: 70, y: 0 });
         expect(out).toEqual([{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 0 }, { x: 100, y: 0 }]);
+    });
+
+    it('never turns the route back on itself: a bend lifted off a straight line between pinned ends moves along it', () => {
+        const straight = [{ x: 200, y: 140 }, { x: 300, y: 140 }, { x: 300, y: 140 }, { x: 400, y: 140 }];
+        const out = movePointOrthogonally(straight, 1, { x: 280, y: 30 });
+        expect(doublesBack(out)).toBe(false);
+        expect(out.every((p) => p.y === 140)).toBe(true);
+        expect(doublesBack([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: -30 }, { x: 50, y: 0 }])).toBe(true);
     });
 
     it('stays orthogonal wherever the bend goes', () => {

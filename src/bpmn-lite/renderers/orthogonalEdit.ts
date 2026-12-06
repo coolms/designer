@@ -31,13 +31,58 @@ function axisOf(route: ReadonlyArray<BpmnPosition>, k: number): boolean | null {
 }
 
 /**
- * Moves one point of an orthogonal route and keeps every segment horizontal or vertical.
+ * Moves one point of an orthogonal route and keeps every segment horizontal or vertical, never doubling back.
  *
- * The moved point's neighbours follow along the one axis their segment kept: a neighbour on a horizontal segment takes
- * the new y, one on a vertical segment the new x. A neighbour that may not move (an end pinned to its shape's edge)
- * stays, and a bend is put between them instead, so the route still leaves the end the way it did.
+ * The move as asked when that gives an orthogonal route that never turns back on itself; otherwise only its
+ * horizontal part, then only its vertical part, the first of those that does; otherwise the route as it was. (A bend
+ * pulled off the line between two pinned ends would need a hump the drag cannot size, so it moves along the line.)
  */
 export function movePointOrthogonally(
+    route: ReadonlyArray<BpmnPosition>,
+    index: number,
+    to: BpmnPosition,
+    pinned: (index: number) => boolean = (i) => i === 0 || i === route.length - 1,
+): BpmnPosition[] {
+    const from = route[index];
+    if (from === undefined) return route.map((p) => ({ x: p.x, y: p.y }));
+    for (const target of [to, { x: to.x, y: from.y }, { x: from.x, y: to.y }]) {
+        const out = movePointRaw(route, index, target, pinned);
+        if (isOrthogonal(out) && !doublesBack(out)) return out;
+    }
+    return route.map((p) => ({ x: p.x, y: p.y }));
+}
+
+/**
+ * The route a bend drag starts from, and its handles are painted on: without the points that bend nothing, so every
+ * bend sits between a horizontal and a vertical segment (a stored route with three points in a row could otherwise
+ * come out diagonal). A route that would be left a straight line keeps its points, so its bends can still be taken.
+ */
+export function dragBaseRoute(route: ReadonlyArray<BpmnPosition>): BpmnPosition[] {
+    const simple = simplifyRoute(route);
+    return simple.length >= 3 ? simple : route.map((p) => ({ x: p.x, y: p.y }));
+}
+
+/** Every segment horizontal or vertical. */
+export function isOrthogonal(route: ReadonlyArray<BpmnPosition>): boolean {
+    return route.every((p, i) => i === 0 || Math.abs(p.x - route[i - 1]!.x) < EPSILON || Math.abs(p.y - route[i - 1]!.y) < EPSILON);
+}
+
+/** Whether the route turns straight back on itself somewhere (three points on a line, the middle one not between). */
+export function doublesBack(route: ReadonlyArray<BpmnPosition>): boolean {
+    for (let i = 1; i + 1 < route.length; i += 1) {
+        const a = route[i - 1]!;
+        const b = route[i]!;
+        const c = route[i + 1]!;
+        const sameX = Math.abs(a.x - b.x) < EPSILON && Math.abs(b.x - c.x) < EPSILON;
+        const sameY = Math.abs(a.y - b.y) < EPSILON && Math.abs(b.y - c.y) < EPSILON;
+        if (sameX && (b.y - a.y) * (c.y - b.y) < 0) return true;
+        if (sameY && (b.x - a.x) * (c.x - b.x) < 0) return true;
+    }
+    return false;
+}
+
+/** The move as asked, neighbours following; {@link movePointOrthogonally} guards what comes out. */
+function movePointRaw(
     route: ReadonlyArray<BpmnPosition>,
     index: number,
     to: BpmnPosition,
@@ -76,7 +121,7 @@ export function moveEndOrthogonally(
     if (route.length === 0) return [];
     const index = end === 'source' ? 0 : route.length - 1;
     const p = route[index]!;
-    const moved = movePointOrthogonally(route, index, { x: p.x + delta.x, y: p.y + delta.y }, (i) =>
+    const moved = movePointRaw(route, index, { x: p.x + delta.x, y: p.y + delta.y }, (i) =>
         i === 0 || i === route.length - 1 ? i !== index : false,
     );
     return simplifyRoute(moved);
