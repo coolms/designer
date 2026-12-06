@@ -34,6 +34,8 @@ import type { Viewport } from '../canvas/Viewport.js';
 import { Canvas } from '../canvas/index.js';
 import { Graph } from '../model/index.js';
 import { Selection } from '../property-panel/Selection.js';
+import { PaletteRail } from './PaletteRail.js';
+import type { PaletteRailOptions } from './PaletteRail.js';
 import { Sidebar } from './Sidebar.js';
 import { Toolbar } from './Toolbar.js';
 import { XRefs } from './XRefs.js';
@@ -175,6 +177,14 @@ export interface EditorOptions {
 
     /** Initial sidebar collapse state. Default false. */
     readonly initialSidebarCollapsed?: boolean;
+
+    /**
+     * A palette rail on the left of the canvas, for a surface whose element palette stands beside the canvas (the
+     * properties stay on the right). Default false: the palette mounts into `toolbar.paletteHost`. An object asks for
+     * the rail too, and says whether its tiles start with their names or as icons only (`labels`, default true) and
+     * whom to tell when the person switches (`onLabelsChange`), so the host can keep the choice.
+     */
+    readonly paletteRail?: boolean | Pick<PaletteRailOptions, 'labels' | 'onLabelsChange'>;
 }
 
 /**
@@ -317,6 +327,12 @@ export interface Editor {
     readonly sidebar?: Sidebar;
 
     /**
+     * The rail on the left of the canvas that holds the element palette (`paletteRail.host`), when the shell was asked
+     * for one (`paletteRail: true`); `undefined` otherwise.
+     */
+    readonly paletteRail?: PaletteRail;
+
+    /**
      * Unmount the editor: remove all DOM, detach event listeners,
      * cancel pending timers. Safe to call multiple times.
      */
@@ -402,6 +418,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): Editor 
 
     let toolbar: Toolbar | undefined;
     let sidebar: Sidebar | undefined;
+    let paletteRail: PaletteRail | undefined;
 
     if (!(options.hideToolbar ?? false)) {
         toolbar = new Toolbar(root, {
@@ -421,6 +438,12 @@ export function createEditor(host: HTMLElement, options: EditorOptions): Editor 
     // Body is appended AFTER the toolbar so flex column-order puts the
     // toolbar visually above the canvas + sidebar.
     root.appendChild(body);
+
+    // The palette rail leads the body's row, before the canvas; the sidebar (properties) ends it.
+    if (options.paletteRail !== undefined && options.paletteRail !== false) {
+        const rail = options.paletteRail === true ? {} : options.paletteRail;
+        paletteRail = new PaletteRail(body, { t, ...rail });
+    }
 
     if (!(options.hideSidebar ?? false)) {
         sidebar = new Sidebar(body, {
@@ -469,6 +492,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): Editor 
         // sidebar is.
         ...(toolbar !== undefined ? { toolbar } : {}),
         ...(sidebar !== undefined ? { sidebar } : {}),
+        ...(paletteRail !== undefined ? { paletteRail } : {}),
         get revision() {
             return graph.revision + initRevision;
         },
@@ -481,6 +505,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): Editor 
             offGraph();
             toolbar?.dispose();
             sidebar?.dispose();
+            paletteRail?.destroy();
             canvas.destroy();
             graph.dispose();
             selection.dispose();

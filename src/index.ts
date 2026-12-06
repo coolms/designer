@@ -75,6 +75,8 @@ export type { DmnDrdModel, DmnDrdElement, DmnInformationRequirement } from './dm
  * Its stability is internal-package only.
  */
 export type { Sidebar } from './shell/Sidebar.js';
+/** The palette rail an editor made with `paletteRail: true` returns: its `host` takes the element palette. */
+export type { PaletteRail, PaletteRailOptions } from './shell/PaletteRail.js';
 
 /**
  * XRefs registry re-export. Surface wrappers construct an XRefs

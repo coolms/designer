@@ -36,12 +36,12 @@ interface SidebarEvents extends Record<string, unknown> {
  * create-tools (Connect + element palette) cluster together in the
  * action bar (Figma / Camunda Modeler / diagrams.net convention).
  *
- * **Slide-over semantics** -- the sidebar floats ABOVE the canvas via
- * `position: absolute` rather than being a flex sibling that shrinks
- * the canvas. Opening or closing on selection change therefore does
- * NOT reflow the diagram: every element stays at its current screen
- * position under the cursor, so rapid select/deselect doesn't jank.
- * Matches Figma's right-rail behaviour.
+ * **Docked** -- the sidebar takes its width in the body's row, beside
+ * the canvas, never over it: opening it narrows the canvas, closing it
+ * gives the room back. The diagram does not move on the screen (the
+ * canvas keeps its origin at its left edge); only the right part of the
+ * canvas is given to the panel. Nothing of the diagram is ever hidden
+ * under the properties.
  *
  * **Default state** -- collapsed. The BPMN-Lite dialog wires
  * `selection.onChange` to flip the panel on/off so the user sees
@@ -57,10 +57,8 @@ interface SidebarEvents extends Record<string, unknown> {
  *     </div>
  *   </aside>
  *
- * The `--collapsed` modifier triggers a CSS `translateX(100%)` so
- * the entire panel slides off the right edge; the canvas
- * underneath is unaffected (it has been the full body width all
- * along).
+ * Collapsed, it is not drawn and the canvas has the whole row; the
+ * host opens it again (the BPMN-Lite page on selection).
  */
 export class Sidebar {
     private readonly t: Translator;
@@ -133,7 +131,7 @@ export class Sidebar {
     }
 
     /**
-     * F-8 redesign -- show/hide the panel via slide-over. Emits
+     * Shows or hides the panel; the canvas widens or narrows. Emits
      * `collapse` event when the state changes. The BPMN-Lite dialog
      * calls this from its `selection.onChange` subscription
      * (`setCollapsed(target === null)`) so the panel auto-toggles
@@ -162,12 +160,8 @@ export class Sidebar {
 
     private applyCollapsedState(): void {
         this.host.classList.toggle('coolms-designer__sidebar--collapsed', this.collapsed);
-        // Width still drives the EXPANDED panel size; the slide-over
-        // animation (translateX) lives entirely in CSS, keyed off the
-        // `--collapsed` modifier class. Setting style.width to '' on
-        // collapse would re-trigger a layout; leaving the inline width
-        // in place keeps the panel's intrinsic size stable across the
-        // slide so re-entry doesn't flicker.
+        // The width the panel takes in the row when shown; collapsed,
+        // CSS does not draw it at all.
         this.host.style.width = `${this.expandedWidth}px`;
         // Arrow direction toggles based on position + collapse state.
         // right + expanded -> >, right + collapsed -> <

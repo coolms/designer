@@ -90,6 +90,7 @@ describe('the focus ring', () => {
     it('is found on every focusable field the stylesheet styles', () => {
         // The denominator, so an empty list cannot pass the tests below.
         expect(focusRules().map((r) => r.selector)).toEqual([
+            '.coolms-designer__palette-rail-toggle:focus-visible',
             '.coolms-designer__field-input:focus',
             '.coolms-designer__dmn-table-entry-input:focus',
         ]);
