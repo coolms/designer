@@ -16,8 +16,8 @@ const model: BpmnLiteModel = {
     processId: 'live',
     elements: [task('a', 100, 100), task('b', 300, 100), task('c', 500, 100), task('d', 300, 300)],
     flows: [
-        { id: 'ab', source: 'a', target: 'b' },
-        { id: 'bc', source: 'b', target: 'c' },
+        { id: 'ab', source: 'a', target: 'b', label: 'Yes' },
+        { id: 'bc', source: 'b', target: 'c', label: 'Verified' },
         { id: 'bd', source: 'b', target: 'd', waypoints: [{ x: 350, y: 180 }, { x: 350, y: 240 }, { x: 350, y: 300 }] },
     ],
 };
@@ -95,6 +95,16 @@ describe('connections follow a dragged shape live, as the drop will draw them', 
         fire(document, 'pointerup', at.x, at.y, 2300);
         expect(editor.findElement('a')!.position).toEqual({ x: 100, y: 160 });
         expect(path('ab')).toBe(live);
+    });
+
+    it('draws every route and label mid-drag where the drop draws them, so letting go moves nothing', () => {
+        const layer = (): string => editor.canvasGroup.querySelector('.coolms-designer__bpmn-lite-flows')!.innerHTML;
+        // An offset where a label placed without the other routes lands elsewhere than the drop's.
+        const at = holdAt('b', -120, 80);
+        const live = layer();
+        expect(live).toContain('Verified');
+        fire(document, 'pointerup', at.x, at.y, 2300);
+        expect(layer()).toBe(live);
     });
 
     it('puts the flows back when the drag is cancelled', () => {
