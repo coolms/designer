@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CommandStack } from '../../../src/canvas/CommandStack.js';
 import { BpmnLiteEditor } from '../../../src/bpmn-lite/BpmnLiteEditor.js';
@@ -77,11 +77,15 @@ describe('connections follow a dragged shape live, as the drop will draw them', 
         return { x: x + 8 + dx, y: y + 5 + dy };
     };
 
-    it('redraws the flows of a dragged shape while it moves, with no change to the model', () => {
+    /** The live view paints on the next frame; the tests read it after that frame. */
+    const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+    it('redraws the flows of a dragged shape while it moves, with no change to the model', async () => {
         const before = { ab: path('ab'), bc: path('bc'), unrelated: path('bd') };
         let changes = 0;
         editor.onChange(() => { changes += 1; });
         holdAt('a', 0, 60);
+        await frame();
         expect(path('ab'), 'a flow of the dragged shape').not.toBe(before.ab);
         expect(path('bc'), 'a flow that does not touch it').toBe(before.bc);
         expect(editor.findElement('a')!.position).toEqual({ x: 100, y: 100 });
@@ -89,41 +93,60 @@ describe('connections follow a dragged shape live, as the drop will draw them', 
         expect(commands.canUndo).toBe(false);
     });
 
-    it('draws mid-drag exactly what the drop draws', () => {
+    it('draws mid-drag exactly what the drop draws', async () => {
         const at = holdAt('a', 0, 60);
+        await frame();
         const live = path('ab');
         fire(document, 'pointerup', at.x, at.y, 2300);
         expect(editor.findElement('a')!.position).toEqual({ x: 100, y: 160 });
         expect(path('ab')).toBe(live);
     });
 
-    it('draws every route and label mid-drag where the drop draws them, so letting go moves nothing', () => {
+    it('draws every route and label mid-drag where the drop draws them, so letting go moves nothing', async () => {
         const layer = (): string => editor.canvasGroup.querySelector('.coolms-designer__bpmn-lite-flows')!.innerHTML;
         // An offset where a label placed without the other routes lands elsewhere than the drop's.
         const at = holdAt('b', -120, 80);
+        await frame();
         const live = layer();
         expect(live).toContain('Verified');
         fire(document, 'pointerup', at.x, at.y, 2300);
         expect(layer()).toBe(live);
     });
 
-    it('puts the flows back when the drag is cancelled', () => {
+    it('puts the flows back when the drag is cancelled', async () => {
         const before = path('ab');
         const at = holdAt('a', 0, 60);
+        await frame();
         fire(document, 'pointercancel', at.x, at.y, 2300);
         expect(path('ab')).toBe(before);
         expect(editor.findElement('a')!.position).toEqual({ x: 100, y: 100 });
     });
 
-    it('in a group drag, shifts a hand-routed flow whose two ends move, as the drop does', () => {
+    it('in a group drag, shifts a hand-routed flow whose two ends move, as the drop does', async () => {
         click('b');
         click('d', { shiftKey: true });
         const at = holdAt('b', 40, 0);
+        await frame();
         const live = { bd: path('bd'), ab: path('ab') };
         expect(live.bd).not.toBe(null);
         fire(document, 'pointerup', at.x, at.y, 2300);
         expect(editor.findFlow('bd')!.waypoints).toEqual([{ x: 390, y: 180 }, { x: 390, y: 240 }, { x: 390, y: 300 }]);
         expect(path('bd')).toBe(live.bd);
         expect(path('ab'), 'a flow with one end moving').toBe(live.ab);
+    });
+
+    it('paints the live view at most once a frame, with the latest positions', async () => {
+        const paint = vi.spyOn(editor, 'previewFlows');
+        const el = editor.findElement('a')!;
+        const x = el.position.x + 10;
+        const y = el.position.y + 10;
+        fire(g('a'), 'pointerdown', x, y, 2000);
+        fire(document, 'pointermove', x + 8, y + 5, 2150);
+        for (let i = 1; i <= 5; i += 1) fire(document, 'pointermove', x + 8, y + 5 + 10 * i, 2150 + i);
+        await frame();
+        expect(paint).toHaveBeenCalledTimes(1);
+        expect(paint.mock.calls[0]![0].get('a')).toEqual({ x: 100, y: 150 });
+        fire(document, 'pointerup', x + 8, y + 55, 2300);
+        paint.mockRestore();
     });
 });

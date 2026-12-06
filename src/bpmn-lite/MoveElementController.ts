@@ -114,6 +114,10 @@ interface DragState {
     readonly startScope: string | null;
     /** The subprocess `<g>` lit as the scope the drop would join, if any. */
     dropTarget: SVGGElement | null;
+    /** The live view waiting for the next frame: the latest positions win, one paint a frame. */
+    pendingPreview: { readonly live: Map<string, BpmnPosition>; readonly delta: BpmnPosition } | null;
+    /** The frame the live view is drawn on, if one is booked. */
+    previewFrame: number | null;
 }
 
 /**
@@ -324,6 +328,8 @@ export class MoveElementController {
             shiftWhole,
             startScope: element.parent ?? null,
             dropTarget: null,
+            pendingPreview: null,
+            previewFrame: null,
         };
     }
 
@@ -381,6 +387,27 @@ export class MoveElementController {
             if (node.getAttribute('data-element-id') === id) return node;
         }
         return null;
+    }
+
+    /**
+     * The live view of the connections, at most one paint a frame: pointer moves come faster than frames on many
+     * devices, and each paint draws every flow. The latest positions are drawn. Without frames (no
+     * requestAnimationFrame) it paints at once.
+     */
+    private schedulePreview(drag: DragState, live: Map<string, BpmnPosition>, delta: BpmnPosition): void {
+        drag.pendingPreview = { live, delta };
+        if (typeof requestAnimationFrame !== 'function') {
+            this.editor.previewFlows(live, delta, drag.shiftWhole);
+            drag.pendingPreview = null;
+            return;
+        }
+        if (drag.previewFrame !== null) return;
+        drag.previewFrame = requestAnimationFrame(() => {
+            drag.previewFrame = null;
+            const next = drag.pendingPreview;
+            drag.pendingPreview = null;
+            if (next !== null && this.dragState === drag) this.editor.previewFlows(next.live, next.delta, drag.shiftWhole);
+        });
     }
 
     /** Lights the subprocess the drop would join; nothing when it would stay in its scope or go to the root. */
@@ -516,7 +543,7 @@ export class MoveElementController {
             rider.g.setAttribute('transform', `translate(${at.x},${at.y})`);
             live.set(rider.id, at);
         }
-        this.editor.previewFlows(live, { x: worldDx, y: worldDy }, this.dragState.shiftWhole);
+        this.schedulePreview(this.dragState, live, { x: worldDx, y: worldDy });
         if (this.dragState.mates.length === 0) this.markDropTarget(this.dragState);
     }
 
@@ -621,6 +648,7 @@ export class MoveElementController {
             rider.g.setAttribute('transform', `translate(${rider.start.x},${rider.start.y})`);
         }
         this.dragState.dropTarget?.classList.remove('coolms-designer__bpmn-element--drop-target');
+        if (this.dragState.previewFrame !== null) cancelAnimationFrame(this.dragState.previewFrame);
         this.editor.endFlowPreview();
         this.dragState = null;
     }
