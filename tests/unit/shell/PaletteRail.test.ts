@@ -79,6 +79,39 @@ describe('PaletteRail', () => {
         expect(told).toEqual([false, true]);
     });
 
+    it('Escape dismisses a tooltip shown by hover wherever the focus is, and only while one shows', () => {
+        const body = document.createElement('div');
+        body.className = 'coolms-designer';
+        document.body.appendChild(body);
+        const rail = new PaletteRail(body, { labels: false });
+        const tile = document.createElement('button');
+        tile.className = 'coolms-designer__palette-button';
+        tile.setAttribute('aria-label', 'Timer Event');
+        rail.host.appendChild(tile);
+
+        tile.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(false);
+        // The focus is elsewhere (the canvas): the key goes to the document.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(true);
+
+        let reached = false;
+        const listen = (): void => { reached = true; };
+        document.addEventListener('keydown', listen);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(reached, 'with no tooltip showing, Escape is the page\'s').toBe(true);
+        document.removeEventListener('keydown', listen);
+
+        tile.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        rail.destroy();
+        reached = false;
+        document.addEventListener('keydown', listen);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(reached, 'a destroyed rail leaves no listener behind').toBe(true);
+        document.removeEventListener('keydown', listen);
+        body.remove();
+    });
+
     it('starts as the host restores it, and a restore tells no one', () => {
         const body = document.createElement('div');
         const told: boolean[] = [];

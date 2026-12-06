@@ -87,13 +87,13 @@ export class PaletteRail {
         this.tip.hidden = true;
         this.onTipShow = (ev: Event): void => this.showTip(ev);
         this.onTipHide = (): void => this.hideTip();
-        // Escape dismisses the tooltip; only taken while one shows, so Escape elsewhere is the editor's as before.
+        // Escape dismisses the tooltip wherever the focus is (a tooltip shown by hover leaves the focus on the canvas):
+        // listened for on the document, in the capture phase, only while one shows; taken only then.
         this.onTipKey = (ev: KeyboardEvent): void => {
             if (ev.key !== 'Escape' || this.tip.hidden) return;
             this.hideTip();
             ev.stopPropagation();
         };
-        this.tiles.addEventListener('keydown', this.onTipKey);
         this.tiles.addEventListener('pointerover', this.onTipShow);
         this.tiles.addEventListener('focusin', this.onTipShow);
         this.tiles.addEventListener('pointerout', this.onTipHide);
@@ -138,12 +138,12 @@ export class PaletteRail {
         if (this.disposed) return;
         this.disposed = true;
         this.toggle.removeEventListener('click', this.onToggleClick);
+        this.hideTip();
         this.tiles.removeEventListener('pointerover', this.onTipShow);
         this.tiles.removeEventListener('focusin', this.onTipShow);
         this.tiles.removeEventListener('pointerout', this.onTipHide);
         this.tiles.removeEventListener('focusout', this.onTipHide);
         this.tiles.removeEventListener('pointerdown', this.onTipHide);
-        this.tiles.removeEventListener('keydown', this.onTipKey);
         this.rail.removeEventListener('scroll', this.onTipHide);
         this.tip.remove();
         this.rail.remove();
@@ -165,10 +165,12 @@ export class PaletteRail {
         this.tip.textContent = name;
         this.tip.style.left = `${Math.round(box.right + 8)}px`;
         this.tip.style.top = `${Math.round(box.top + box.height / 2)}px`;
+        if (this.tip.hidden) this.rail.ownerDocument.addEventListener('keydown', this.onTipKey, true);
         this.tip.hidden = false;
     }
 
     private hideTip(): void {
+        if (!this.tip.hidden) this.rail.ownerDocument.removeEventListener('keydown', this.onTipKey, true);
         this.tip.hidden = true;
     }
 
