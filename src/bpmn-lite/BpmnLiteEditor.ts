@@ -109,6 +109,8 @@ export class BpmnLiteEditor {
     private state_: BpmnLiteModel;
     private bannerEl: HTMLElement | null;
     private paintedFlows: SVGGElement | null = null;
+    /** The painted flows a drag's live view replaced, put back when the drag ends with no move. */
+    private flowPreview: { readonly root: SVGGElement; readonly originals: Map<string, Element> } | null = null;
     private paintedElements: SVGGElement | null = null;
     private readonly emitter = new Emitter<BpmnLiteEvents>();
     private disposed = false;
@@ -1004,6 +1006,66 @@ export class BpmnLiteEditor {
      * dangling. Used by {@link WaypointDragController} to read the
      * current route for handle placement.
      */
+    /**
+     * A drag's live view of the connections: the flows touching the moved elements are drawn as they would stand with
+     * those elements at `positions`, without changing the model (no change event, nothing on the undo stack). A
+     * hand-routed flow named in `shiftWhole` (both its ends move in a group move) shifts whole by `delta`, as the drop
+     * shifts it; every other flow is drawn as the paint after the drop draws it. Called on every pointer move;
+     * {@link endFlowPreview} puts the painted flows back when the drag ends with no move.
+     */
+    previewFlows(
+        positions: ReadonlyMap<string, BpmnPosition>,
+        delta: BpmnPosition,
+        shiftWhole: ReadonlySet<string> = new Set(),
+    ): void {
+        const root = this.paintedFlows;
+        if (root === null) return;
+        if (this.flowPreview === null || this.flowPreview.root !== root) this.flowPreview = { root, originals: new Map() };
+        const preview = this.flowPreview;
+        const at = (el: BpmnElement): BpmnElement => {
+            const p = positions.get(el.id);
+            return p === undefined ? el : { ...el, position: { x: p.x, y: p.y } };
+        };
+        const byId = new Map(this.state_.elements.map((el) => [el.id, at(el)]));
+        const labels: FlowLabelContext = {
+            shapes: [...byId.values()].map((el) => ({ x: el.position.x, y: el.position.y, width: el.size.width, height: el.size.height })),
+            otherRoutes: [],
+            placed: [],
+        };
+        const doc = root.ownerDocument;
+        const markerUrl = `url(#${arrowheadMarkerId(this.instanceId)})`;
+        for (const flow of this.state_.flows) {
+            if (!positions.has(flow.source) && !positions.has(flow.target)) continue;
+            const source = byId.get(flow.source);
+            const target = byId.get(flow.target);
+            const current = this.paintedFlowNode(root, flow.id);
+            if (source === undefined || target === undefined || current === null) continue;
+            const drawn = shiftWhole.has(flow.id) && flow.waypoints !== undefined
+                ? { ...flow, waypoints: flow.waypoints.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y })) }
+                : flow;
+            const node = this.flowRenderer(drawn, source, target, doc, markerUrl, labels);
+            node.classList.toggle('coolms-designer__bpmn-flow--selected', current.classList.contains('coolms-designer__bpmn-flow--selected'));
+            if (!preview.originals.has(flow.id)) preview.originals.set(flow.id, current);
+            current.replaceWith(node);
+        }
+    }
+
+    /** Ends a drag's live view: the flows it replaced are painted again as they were, unless a repaint already did. */
+    endFlowPreview(): void {
+        const preview = this.flowPreview;
+        this.flowPreview = null;
+        if (preview === null || preview.root !== this.paintedFlows) return;
+        for (const [id, original] of preview.originals) this.paintedFlowNode(preview.root, id)?.replaceWith(original);
+    }
+
+    /** The painted `<g>` of the flow with this id, matched by attribute value. */
+    private paintedFlowNode(root: SVGGElement, id: string): Element | null {
+        for (const child of Array.from(root.children)) {
+            if (child.getAttribute('data-flow-id') === id) return child;
+        }
+        return null;
+    }
+
     resolveFlowWaypoints(flowId: string): BpmnPosition[] | null {
         const flow = this.findFlow(flowId);
         if (flow === null) return null;

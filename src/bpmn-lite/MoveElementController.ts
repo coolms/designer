@@ -105,7 +105,9 @@ interface DragState {
      * What moves with the element on commit -- its boundary events and, for a subprocess, everything inside it -- so
      * it follows the pointer live too instead of jumping on drop. Each carries its pre-drag position.
      */
-    readonly riders: ReadonlyArray<{ readonly g: SVGGElement; readonly start: BpmnPosition }>;
+    readonly riders: ReadonlyArray<{ readonly id: string; readonly g: SVGGElement; readonly start: BpmnPosition }>;
+    /** The hand-routed flows a group move shifts whole (both ends move); none for a single drag, as on drop. */
+    readonly shiftWhole: ReadonlySet<string>;
     /** The other selected elements moved with it, each with its pre-drag position (none for a single drag). */
     readonly mates: ReadonlyArray<{ readonly id: string; readonly start: BpmnPosition }>;
     /** The element's scope at pointerdown (a subprocess id, null for the process root). */
@@ -295,6 +297,11 @@ export class MoveElementController {
         document.addEventListener('pointercancel', onCancel);
 
         const mates = this.matesOf(elementId);
+        const riders = this.ridersOf(elementId, mates);
+        const moving = new Set([elementId, ...riders.map((r) => r.id)]);
+        const shiftWhole = new Set(mates.length === 0 ? [] : this.editor.state.flows
+            .filter((f) => f.waypoints !== undefined && moving.has(f.source) && moving.has(f.target))
+            .map((f) => f.id));
         this.dragState = {
             elementId,
             startPosition: { x: element.position.x, y: element.position.y },
@@ -313,7 +320,8 @@ export class MoveElementController {
             workingPosition: { x: element.position.x, y: element.position.y },
             armed: false,
             mates,
-            riders: this.ridersOf(elementId, mates),
+            riders,
+            shiftWhole,
             startScope: element.parent ?? null,
             dropTarget: null,
         };
@@ -354,15 +362,15 @@ export class MoveElementController {
     }
 
     /** The painted `<g>`s of what rides with the drag: the mates, and what each moved element carries. */
-    private ridersOf(elementId: string, mates: ReadonlyArray<{ id: string }> = []): Array<{ g: SVGGElement; start: BpmnPosition }> {
+    private ridersOf(elementId: string, mates: ReadonlyArray<{ id: string }> = []): Array<{ id: string; g: SVGGElement; start: BpmnPosition }> {
         const ids = this.carriedBy([elementId, ...mates.map((m) => m.id)]);
         for (const m of mates) ids.add(m.id);
         ids.delete(elementId);
-        const out: Array<{ g: SVGGElement; start: BpmnPosition }> = [];
+        const out: Array<{ id: string; g: SVGGElement; start: BpmnPosition }> = [];
         for (const id of ids) {
             const el = this.editor.findElement(id);
             const g = this.paintedGroupOf(id);
-            if (el !== null && g !== null) out.push({ g, start: { x: el.position.x, y: el.position.y } });
+            if (el !== null && g !== null) out.push({ id, g, start: { x: el.position.x, y: el.position.y } });
         }
         return out;
     }
@@ -480,10 +488,9 @@ export class MoveElementController {
             y: this.dragState.startPosition.y + worldDy,
         };
         // SVG transform on the existing `<g>` -- no model mutation,
-        // no change event. The flows STAY at the old endpoints during
-        // drag; they snap to the new geometry on pointerup when the
-        // command applies + repaints. (A nicer-but-bigger ship would
-        // re-route the flows continuously during drag; deferred.)
+        // no change event. The connected flows follow live: the editor
+        // redraws them at the working positions (previewFlows), and the
+        // command's repaint on pointerup draws the same geometry.
         //
         // **The element's own transform carries its POSITION**, not
         // just a drag offset. The nodeRenderers set this to
@@ -503,9 +510,13 @@ export class MoveElementController {
             'transform',
             `translate(${newX},${newY})`,
         );
+        const live = new Map<string, BpmnPosition>([[this.dragState.elementId, { x: newX, y: newY }]]);
         for (const rider of this.dragState.riders) {
-            rider.g.setAttribute('transform', `translate(${rider.start.x + worldDx},${rider.start.y + worldDy})`);
+            const at = { x: rider.start.x + worldDx, y: rider.start.y + worldDy };
+            rider.g.setAttribute('transform', `translate(${at.x},${at.y})`);
+            live.set(rider.id, at);
         }
+        this.editor.previewFlows(live, { x: worldDx, y: worldDy }, this.dragState.shiftWhole);
         if (this.dragState.mates.length === 0) this.markDropTarget(this.dragState);
     }
 
@@ -610,6 +621,7 @@ export class MoveElementController {
             rider.g.setAttribute('transform', `translate(${rider.start.x},${rider.start.y})`);
         }
         this.dragState.dropTarget?.classList.remove('coolms-designer__bpmn-element--drop-target');
+        this.editor.endFlowPreview();
         this.dragState = null;
     }
 }
