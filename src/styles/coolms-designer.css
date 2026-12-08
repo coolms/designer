@@ -326,14 +326,36 @@
 }
 
 .coolms-designer__palette-rail-toggle:hover {
-    background: var(--coolms-designer-accent-wash-hover);
+    background: var(--coolms-designer-surface-sunken);
     color: var(--coolms-designer-ink);
 }
 
+/* Pressed: the host's selected colours (the accent, in the admin), never the engine's own blue; the designer's accent
+ * family only where no host declares them. */
 .coolms-designer__palette-rail-toggle[aria-pressed="true"] {
-    background: var(--coolms-designer-accent-wash);
-    border-color: var(--coolms-designer-accent);
-    color: var(--coolms-designer-accent-strong);
+    background: var(--cms-selected-light, var(--coolms-designer-accent-wash));
+    border-color: var(--cms-selected, var(--coolms-designer-accent));
+    color: var(--cms-selected-text, var(--coolms-designer-accent-strong));
+}
+
+/* With icons only: a tile's name beside it on hover or focus, drawn fixed so the rail's scrolling box never clips it. */
+.coolms-designer__palette-rail-tip {
+    position: fixed;
+    z-index: 30;
+    transform: translateY(-50%);
+    padding: 4px 8px;
+    border-radius: var(--coolms-designer-radius);
+    background: var(--coolms-designer-ink-strong);
+    color: var(--coolms-designer-paper);
+    font: var(--coolms-designer-font);
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.coolms-designer__palette-rail-tip[hidden] {
+    display: none;
 }
 
 .coolms-designer__palette-rail-toggle:focus-visible {

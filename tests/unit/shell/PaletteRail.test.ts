@@ -79,6 +79,39 @@ describe('PaletteRail', () => {
         expect(told).toEqual([false, true]);
     });
 
+    it('Escape dismisses a tooltip shown by hover wherever the focus is, and only while one shows', () => {
+        const body = document.createElement('div');
+        body.className = 'coolms-designer';
+        document.body.appendChild(body);
+        const rail = new PaletteRail(body, { labels: false });
+        const tile = document.createElement('button');
+        tile.className = 'coolms-designer__palette-button';
+        tile.setAttribute('aria-label', 'Timer Event');
+        rail.host.appendChild(tile);
+
+        tile.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(false);
+        // The focus is elsewhere (the canvas): the key goes to the document.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(true);
+
+        let reached = false;
+        const listen = (): void => { reached = true; };
+        document.addEventListener('keydown', listen);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(reached, 'with no tooltip showing, Escape is the page\'s').toBe(true);
+        document.removeEventListener('keydown', listen);
+
+        tile.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        rail.destroy();
+        reached = false;
+        document.addEventListener('keydown', listen);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(reached, 'a destroyed rail leaves no listener behind').toBe(true);
+        document.removeEventListener('keydown', listen);
+        body.remove();
+    });
+
     it('starts as the host restores it, and a restore tells no one', () => {
         const body = document.createElement('div');
         const told: boolean[] = [];
@@ -89,6 +122,48 @@ describe('PaletteRail', () => {
         expect(rail.element.classList.contains('coolms-designer__palette-rail--icons')).toBe(false);
         expect(told).toEqual([]);
         rail.destroy();
+    });
+
+    it('with icons only, shows a tile\'s name beside it on hover and focus, in place of its own title', () => {
+        const body = document.createElement('div');
+        body.className = 'coolms-designer';
+        document.body.appendChild(body);
+        const rail = new PaletteRail(body, { labels: false });
+        const tile = document.createElement('button');
+        tile.className = 'coolms-designer__palette-button';
+        tile.setAttribute('aria-label', 'Timer Event');
+        tile.setAttribute('title', 'Timer Event');
+        rail.host.appendChild(tile);
+
+        tile.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(false);
+        expect(rail.tooltip.textContent).toBe('Timer Event');
+        expect(rail.tooltip.getAttribute('role')).toBe('tooltip');
+        expect(tile.hasAttribute('title'), 'the browser\'s own tooltip would show the name twice').toBe(false);
+        tile.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(true);
+        tile.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(false);
+        expect(tile.getAttribute('aria-label'), 'its name stays announced with icons only').toBe('Timer Event');
+        const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+        tile.dispatchEvent(esc);
+        expect(rail.tooltip.hidden, 'Escape dismisses it').toBe(true);
+        const later = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        let reachedEditor = false;
+        body.addEventListener('keydown', () => { reachedEditor = true; }, { once: true });
+        tile.dispatchEvent(later);
+        expect(reachedEditor, 'with no tooltip showing, Escape goes on to the editor').toBe(true);
+        tile.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(false);
+
+        rail.setLabels(true);
+        expect(rail.tooltip.hidden, 'names shown: no tooltip').toBe(true);
+        expect(tile.getAttribute('title'), 'its own title back').toBe('Timer Event');
+        tile.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+        expect(rail.tooltip.hidden).toBe(true);
+        rail.destroy();
+        expect(rail.tooltip.isConnected).toBe(false);
+        body.remove();
     });
 
     it('on its own, it puts itself first in its body', () => {
