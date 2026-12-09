@@ -279,6 +279,34 @@
 }
 
 /*
+ * Palette rail -- the element palette on the left of the canvas, the
+ * properties staying on the right. It takes its width in the body's row
+ * (the canvas is measured beside it, never under it), its tiles two to a
+ * row, icon above name, as the palette's own tile style draws them, and
+ * scrolls on its own when they are more than its height.
+ * --------------------------------------------------------------
+ */
+.coolms-designer__palette-rail {
+    flex: 0 0 auto;
+    width: 184px;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--coolms-designer-surface-raised);
+    border-right: 1px solid var(--coolms-designer-line);
+}
+
+.coolms-designer__palette-rail-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px;
+}
+
+.coolms-designer__palette-rail .coolms-designer__palette-button {
+    margin-bottom: 0;
+}
+
+/*
  * Sidebar — palette + property panel host.
  * --------------------------------------------------------------
  */
@@ -772,6 +800,13 @@
 .coolms-designer__bpmn-element--dragging {
     cursor: grabbing;
     opacity: 0.85;
+}
+
+/* The subprocess a dragged element would join on drop. */
+.coolms-designer__bpmn-element--drop-target > rect:first-of-type {
+    stroke: var(--coolms-designer-accent, #2563eb);
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
 }
 
 .coolms-designer__bpmn-label {
@@ -1450,4 +1485,13 @@
     --coolms-designer-banner-bg:         #243044;
     --coolms-designer-banner-fg:         #e8edf4;
     --coolms-designer-dmn-output-bg:     #14331f;
+}
+
+/* The marquee a drag on empty canvas draws to select the elements inside it. */
+.coolms-designer__bpmn-marquee {
+    fill: color-mix(in srgb, var(--coolms-designer-accent, #2563eb) 8%, transparent);
+    stroke: var(--coolms-designer-accent, #2563eb);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+    vector-effect: non-scaling-stroke;
 }
