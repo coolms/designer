@@ -175,6 +175,25 @@ describe('BpmnLitePropertyPanel + SelectionController', () => {
         panel.dispose();
     });
 
+    it('a field committed with the value the model holds makes no command; an empty text over no value neither', () => {
+        const panel = new BpmnLitePropertyPanel({ host: panelHost, editor });
+        editor.selection.select({ kind: 'element', id: 'a' });
+        const input = panelHost.querySelector('input') as HTMLInputElement;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(commands.canUndo, '"Task A" again').toBe(false);
+
+        editor.selection.select({ kind: 'element', id: 'b' });
+        const blank = panelHost.querySelector('input') as HTMLInputElement;
+        expect(blank.value).toBe('');
+        blank.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(commands.canUndo, 'empty over no label').toBe(false);
+
+        blank.value = 'Task B';
+        blank.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(commands.canUndo).toBe(true);
+        panel.dispose();
+    });
+
     it('flow boolean toggle dispatches UpdateFlowPropertyCommand', () => {
         const panel = new BpmnLitePropertyPanel({ host: panelHost, editor });
         editor.selection.select({ kind: 'flow', id: 'f1' });

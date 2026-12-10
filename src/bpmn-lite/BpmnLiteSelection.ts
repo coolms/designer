@@ -39,10 +39,11 @@ interface BpmnLiteSelectionEvents extends Record<string, unknown> {
  * also clears selection automatically on `load(model)` so a fresh
  * model doesn't keep stale references.
  *
+ * **Multi-select**: the primary target (the property panel's, the last element clicked) plus more ELEMENTS chosen
+ * with Shift, Ctrl or Cmd held, or by a marquee; {@link elementIds} lists them all, and a drag moves them together.
+ * A flow is only ever selected alone.
+ *
  * **What this class does NOT do** (deferred):
- *  - **Multi-select** -- single-target only for now. Multi-
- *    select on Shift+click + the property-panel "common fields"
- *    merge land in a later ship.
  *  - **Selection history** -- no back/forward navigation through
  *    prior selections. The {@link CommandStack} is the source of
  *    truth for what-was-selected-at-this-undo-step (each command
@@ -51,6 +52,8 @@ interface BpmnLiteSelectionEvents extends Record<string, unknown> {
  */
 export class BpmnLiteSelection {
     private current: BpmnLiteSelectionTarget | null = null;
+    /** The other selected elements, beside the primary one. */
+    private others: string[] = [];
     private readonly emitter = new Emitter<BpmnLiteSelectionEvents>();
     private disposed = false;
 
@@ -80,10 +83,51 @@ export class BpmnLiteSelection {
      *
      * Pass `null` to clear.
      */
+    /** Every selected element: the primary one first, then the others, the most recently added first. */
+    get elementIds(): ReadonlyArray<string> {
+        return this.current?.kind === 'element' ? [this.current.id, ...this.others] : [];
+    }
+
+    /** Whether this element is among the selected ones. */
+    hasElement(id: string): boolean {
+        return this.current?.kind === 'element' && (this.current.id === id || this.others.includes(id));
+    }
+
+    /** Selects one thing alone (null clears), dropping any others. */
     select(target: BpmnLiteSelectionTarget | null): void {
         if (this.disposed) return;
         this.current = target;
+        this.others = [];
         this.emitter.emit('change', target);
+    }
+
+    /**
+     * Adds an element to the selection, or takes it out when it is in (Shift, Ctrl or Cmd click). Added, it becomes
+     * the primary one; taken out as the primary, the most recently added other takes its place. A selected flow is
+     * replaced, never mixed with elements.
+     */
+    toggleElement(id: string): void {
+        if (this.disposed) return;
+        const ids = [...this.elementIds];
+        const at = ids.indexOf(id);
+        if (at === -1) {
+            this.setElements([id, ...ids]);
+        } else {
+            ids.splice(at, 1);
+            this.setElements(ids);
+        }
+    }
+
+    /** Selects these elements (a marquee's): the first is the primary one; none clears. */
+    selectElements(ids: ReadonlyArray<string>): void {
+        if (this.disposed) return;
+        this.setElements([...new Set(ids)]);
+    }
+
+    private setElements(ids: ReadonlyArray<string>): void {
+        this.current = ids.length > 0 ? { kind: 'element', id: ids[0]! } : null;
+        this.others = ids.slice(1);
+        this.emitter.emit('change', this.current);
     }
 
     /** Clear the selection. Shorthand for `select(null)`. */
