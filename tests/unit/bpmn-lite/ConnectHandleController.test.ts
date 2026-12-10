@@ -129,7 +129,7 @@ describe('ConnectHandleController', () => {
         expect(c.attachedElementId).toBe('a');
         // right edge x = 100 + 100 = 200; mid y = 100 + 80/2 = 140.
         expect(c.handleElement.getAttribute('transform')).toBe(
-            'translate(200, 140)',
+            'translate(200, 140) rotate(0)',
         );
         c.dispose();
     });
@@ -172,14 +172,14 @@ describe('ConnectHandleController', () => {
         const c = new ConnectHandleController({ editor });
         hover(elementGroup('a'), 150, 140);
         expect(c.handleElement.getAttribute('transform')).toBe(
-            'translate(200, 140)',
+            'translate(200, 140) rotate(0)',
         );
 
         editor.updateElementPosition('a', { x: 300, y: 100 });
         // right edge x = 300 + 100 = 400; mid y still 140.
         expect(c.handleVisible).toBe(true);
         expect(c.handleElement.getAttribute('transform')).toBe(
-            'translate(400, 140)',
+            'translate(400, 140) rotate(0)',
         );
         c.dispose();
     });

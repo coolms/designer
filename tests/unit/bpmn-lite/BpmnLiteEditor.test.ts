@@ -721,8 +721,8 @@ describe('BpmnLiteEditor', () => {
             // Drop at client (600, 400) -> canvas-local (400, 300) -> world (400, 300).
             const el = editor.dropElementAt(600, 400, 'startEvent');
 
-            // 36x36 event -> position = (400 - 18, 300 - 18) = (382, 282).
-            expect(el?.position).toEqual({ x: 382, y: 282 });
+            // 36x36 event -> (400 - 18, 300 - 18) = (382, 282), landing on the 10-unit grid at (380, 280).
+            expect(el?.position).toEqual({ x: 380, y: 280 });
 
             editor.dispose();
         });

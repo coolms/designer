@@ -1,6 +1,8 @@
 import { AddFlowCommand } from './AddFlowCommand.js';
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import { svgEl } from './renderers/svg.js';
+import { nearestSide, routeFromSide, sideMidpoint, type ShapeSide } from './renderers/orthogonalEdit.js';
+import { computeOrthogonalRoute } from './renderers/routing.js';
 import type { BpmnSequenceFlow } from './types.js';
 
 /**
@@ -33,6 +35,8 @@ export interface ConnectHandleControllerOptions {
  */
 interface HandleDragState {
     readonly sourceId: string;
+    /** The side the connection leaves by: the one the handle sat on when pressed. */
+    readonly side: ShapeSide;
     readonly rubberband: SVGLineElement;
     readonly onMove: (ev: PointerEvent) => void;
     readonly onUp: (ev: PointerEvent) => void;
@@ -100,6 +104,8 @@ export class ConnectHandleController {
     private hostSvg: SVGSVGElement | null = null;
     private readonly handle: SVGGElement;
     private hoveredElementId: string | null = null;
+    /** The side of the hovered element the handle sits on: the one nearest the pointer. */
+    private hoveredSide: ShapeSide = 'right';
     private dragState: HandleDragState | null = null;
     private disposed = false;
 
@@ -242,14 +248,16 @@ export class ConnectHandleController {
             this.hideHandle();
             return;
         }
+        const el = this.editor.findElement(elementId);
+        const world = this.editor.clientToWorld(ev.clientX, ev.clientY);
+        if (el !== null && world !== null) this.hoveredSide = nearestSide(el, world);
         this.showHandleFor(elementId);
     }
 
     /**
-     * Position the handle at the right-edge midpoint of the element +
-     * hoist it above the (repaint-reordered) element groups + show it.
-     * Hides instead if the element can't be resolved. Returns whether
-     * the handle ended up shown.
+     * Position the handle at the midpoint of the element's side nearest the pointer (right until the pointer says
+     * otherwise), its arrow pointing out of that side, + hoist it above the (repaint-reordered) element groups + show
+     * it. Hides instead if the element can't be resolved. Returns whether the handle ended up shown.
      */
     private showHandleFor(elementId: string): boolean {
         const el = this.editor.findElement(elementId);
@@ -257,9 +265,10 @@ export class ConnectHandleController {
             this.hideHandle();
             return false;
         }
-        const x = el.position.x + el.size.width;
-        const y = el.position.y + el.size.height / 2;
-        this.handle.setAttribute('transform', `translate(${x}, ${y})`);
+        const { x, y } = sideMidpoint(el, this.hoveredSide);
+        const turn = { right: 0, bottom: 90, left: 180, top: 270 }[this.hoveredSide];
+        this.handle.setAttribute('transform', `translate(${x}, ${y}) rotate(${turn})`);
+        this.handle.setAttribute('data-side', this.hoveredSide);
         // Hoist to the end of the canvas group so it paints on top of
         // the elements group that a repaint just re-appended.
         this.editor.canvasGroup.appendChild(this.handle);
@@ -342,6 +351,7 @@ export class ConnectHandleController {
         document.addEventListener('pointerup', onUp);
         this.dragState = {
             sourceId,
+            side: this.hoveredSide,
             rubberband,
             onMove,
             onUp,
@@ -365,15 +375,25 @@ export class ConnectHandleController {
         }
 
         const sourceId = drag.sourceId;
+        const side = drag.side;
         this.cancelDrag();
 
         if (targetId === null) return; // release on empty canvas
         if (targetId === sourceId) return; // self-loop disallowed
 
+        // From the side the automatic route leaves by, the flow stays automatic (it follows its shapes on its own);
+        // from any other side, it gets an orthogonal route of its own that leaves by that side.
+        const source = this.editor.findElement(sourceId);
+        const target = this.editor.findElement(targetId);
+        const auto = source !== null && target !== null ? computeOrthogonalRoute(source, target)[0] : undefined;
+        const own = source !== null && target !== null && auto !== undefined && nearestSide(source, auto) !== side
+            ? routeFromSide(source, side, target)
+            : undefined;
         const flow: BpmnSequenceFlow = {
             id: this.editor.nextFlowId(),
             source: sourceId,
             target: targetId,
+            ...(own !== undefined ? { waypoints: own } : {}),
         };
         this.editor.commandStack.execute(new AddFlowCommand(this.editor, flow));
     }

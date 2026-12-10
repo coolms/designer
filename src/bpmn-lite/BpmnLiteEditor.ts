@@ -20,6 +20,9 @@ import type { FlowLabelContext, LabelRect } from './renderers/flowLabelPlacement
 import { ElementRendererRegistry } from './renderers/ElementRendererRegistry.js';
 import { defaultElementRendererRegistry } from './renderers/nodeRenderers.js';
 import { computeOrthogonalRoute } from './renderers/routing.js';
+import { GRID_SIZE, snapToGrid } from './alignment.js';
+import { chooseShapeLabelSide, labelBlockOf, moveShapeLabel } from './renderers/shapeLabelPlacement.js';
+import { moveEndOrthogonally } from './renderers/orthogonalEdit.js';
 import { SVG_NS } from './renderers/svg.js';
 import { emptyBpmnLiteModel } from './types.js';
 import type {
@@ -65,6 +68,10 @@ export interface BpmnLiteEditorOptions {
      */
     readonly flowRenderer?: EdgeRenderer;
     readonly initialModel?: BpmnLiteModel;
+    /**
+     * Draw the dotted grid shapes snap to, behind the diagram (on by default). A read-only viewer may turn it off.
+     */
+    readonly grid?: boolean;
 }
 
 interface BpmnLiteEvents extends Record<string, unknown> {
@@ -119,6 +126,8 @@ export class BpmnLiteEditor {
     private readonly renderers: ElementRendererRegistry;
     private readonly flowRenderer: EdgeRenderer;
     private readonly instanceId: number;
+    /** The dotted grid behind the diagram, when drawn. */
+    private gridEl: SVGGElement | null = null;
     /**
      * the editor-owned selection state. Consumers
      * (BpmnLitePropertyPanel, BpmnLiteSelectionController) read it
@@ -139,6 +148,7 @@ export class BpmnLiteEditor {
         this.flowRenderer = options.flowRenderer ?? renderSequenceFlow;
         this.state_ = options.initialModel ?? emptyBpmnLiteModel();
         this.bannerEl = this.mountBanner(options.host);
+        if (options.grid !== false) this.gridEl = this.mountGrid();
         this.selection_ = new BpmnLiteSelection();
         // When the selection changes, refresh the highlight classes
         // on the painted groups -- a cheap surgical pass, NOT a full
@@ -328,8 +338,8 @@ export class BpmnLiteEditor {
             id: this.nextElementId(kind),
             type: kind,
             position: docked?.position ?? {
-                x: world.x - geometry.size.width / 2,
-                y: world.y - geometry.size.height / 2,
+                x: snapToGrid(world.x - geometry.size.width / 2, GRID_SIZE),
+                y: snapToGrid(world.y - geometry.size.height / 2, GRID_SIZE),
             },
             size: geometry.size,
             ...(scope !== null ? { parent: scope.id } : {}),
@@ -622,6 +632,70 @@ export class BpmnLiteEditor {
      * flows, matching what the engine parser produces on the
      * inverse trip.
      */
+    /**
+     * Every flow's hand-placed route, by flow id (undefined for an auto-routed one): what a move puts back on undo,
+     * since carrying a route's end may have put a bend in it.
+     */
+    manualRoutes(): Map<string, ReadonlyArray<BpmnPosition> | undefined> {
+        return new Map(this.state_.flows.map((f) => [f.id, f.waypoints === undefined ? undefined : [...f.waypoints]]));
+    }
+
+    /** Puts back the routes {@link manualRoutes} took, then repaints and emits `change`. */
+    restoreManualRoutes(routes: ReadonlyMap<string, ReadonlyArray<BpmnPosition> | undefined>): void {
+        if (this.disposed) return;
+        this.state_ = {
+            ...this.state_,
+            flows: this.state_.flows.map((f) => {
+                if (!routes.has(f.id)) return f;
+                const route = routes.get(f.id);
+                return route === undefined ? this.flowWithoutWaypoints(f) : { ...f, waypoints: [...route] };
+            }),
+        };
+        this.repaint();
+        this.emitter.emit('change', this.state_);
+    }
+
+    /** The element and what moves with it: its boundary events and, for a subprocess, everything inside, at any depth. */
+    private movingWith(id: string): Set<string> {
+        const out = new Set<string>([id]);
+        let grew = true;
+        while (grew) {
+            grew = false;
+            for (const e of this.state_.elements) {
+                if (out.has(e.id)) continue;
+                const rides = (e.attachedTo !== undefined && out.has(e.attachedTo)) || (e.parent !== undefined && out.has(e.parent));
+                if (rides) {
+                    out.add(e.id);
+                    grew = true;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A hand-routed flow keeps hold of the shapes it joins: a flow whose two ends both moved shifts whole; one whose
+     * source or target moved takes that end along, and the next bend follows so the route stays orthogonal.
+     * Auto-routed flows need nothing, they are routed again on paint.
+     */
+    private carryManualFlows(moved: ReadonlySet<string>, delta: BpmnPosition): void {
+        if (delta.x === 0 && delta.y === 0) return;
+        this.state_ = {
+            ...this.state_,
+            flows: this.state_.flows.map((f) => {
+                if (f.waypoints === undefined || f.waypoints.length < 2) return f;
+                const fromMoved = moved.has(f.source);
+                const toMoved = moved.has(f.target);
+                if (fromMoved && toMoved) {
+                    return { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y })) };
+                }
+                if (fromMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'source', delta) };
+                if (toMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'target', delta) };
+                return f;
+            }),
+        };
+    }
+
     private flowWithoutWaypoints(flow: BpmnSequenceFlow): BpmnSequenceFlow {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { waypoints: _drop, ...rest } = flow;
@@ -672,8 +746,10 @@ export class BpmnLiteEditor {
                 i === idx ? nextElement : e,
             ),
         };
+        const moved = this.movingWith(id);
         this.shiftAttachedBoundaries(id, delta);
         this.shiftScopeContents(id, delta);
+        this.carryManualFlows(moved, delta);
         this.repaint();
         this.emitter.emit('change', this.state_);
         return true;
@@ -1013,7 +1089,7 @@ export class BpmnLiteEditor {
         const shown = this.paintedFlows;
         if (shown === null) return;
         if (this.flowPreview === null) this.flowPreview = { original: shown };
-        const next = this.paintFlowsGroup(shown.ownerDocument, { positions, delta, shiftWhole });
+        const next = this.paintFlowsGroup(shown.ownerDocument, [], { positions, delta, shiftWhole });
         shown.replaceWith(next);
         this.paintedFlows = next;
         this.refreshSelectionHighlight();
@@ -1133,6 +1209,8 @@ export class BpmnLiteEditor {
         this.disposed = true;
         this.offSelectionChange();
         this.selection_.dispose();
+        this.gridEl?.remove();
+        this.gridEl = null;
         if (this.paintedFlows !== null) {
             this.paintedFlows.remove();
             this.paintedFlows = null;
@@ -1221,8 +1299,11 @@ export class BpmnLiteEditor {
         }
 
         const doc = this.svgGroup.ownerDocument;
-        const flowsRoot = this.paintFlowsGroup(doc);
+        // Shapes first, so each event's and gateway's label takes a side no flow crosses and the flows' labels keep
+        // clear of it; the flows still paint underneath.
         const elementsRoot = this.paintElementsGroup(doc);
+        const shapeLabels = this.placeShapeLabels(elementsRoot);
+        const flowsRoot = this.paintFlowsGroup(doc, shapeLabels);
 
         this.svgGroup.appendChild(flowsRoot);
         this.svgGroup.appendChild(elementsRoot);
@@ -1279,6 +1360,7 @@ export class BpmnLiteEditor {
      */
     private paintFlowsGroup(
         doc: Document,
+        shapeLabels: ReadonlyArray<LabelRect> = [],
         live?: {
             readonly positions: ReadonlyMap<string, BpmnPosition>;
             readonly delta: BpmnPosition;
@@ -1293,16 +1375,24 @@ export class BpmnLiteEditor {
         root.appendChild(defs);
 
         const markerUrl = `url(#${arrowheadMarkerId(this.instanceId)})`;
-        // A drag's live view draws the moved elements where they are being dragged, and shifts the hand-routed flows a
-        // group move takes along; the model itself is untouched.
+        // A drag's live view draws the moved elements where they are being dragged, and carries the hand-routed flows
+        // as the drop will (carryManualFlows): one whose two ends move, or that a group move shifts, shifts whole; one
+        // with one end moved takes that end along and bends to stay orthogonal. The model itself is untouched.
         const elements = live === undefined ? this.state_.elements : this.state_.elements.map((el) => {
             const p = live.positions.get(el.id);
             return p === undefined ? el : { ...el, position: { x: p.x, y: p.y } };
         });
-        const flows = live === undefined ? this.state_.flows : this.state_.flows.map((f) =>
-            live.shiftWhole.has(f.id) && f.waypoints !== undefined
-                ? { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + live.delta.x, y: p.y + live.delta.y })) }
-                : f);
+        const flows = live === undefined ? this.state_.flows : this.state_.flows.map((f) => {
+            if (f.waypoints === undefined || f.waypoints.length < 2 || (live.delta.x === 0 && live.delta.y === 0)) return f;
+            const fromMoved = live.positions.has(f.source);
+            const toMoved = live.positions.has(f.target);
+            if (live.shiftWhole.has(f.id) || (fromMoved && toMoved)) {
+                return { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + live.delta.x, y: p.y + live.delta.y })) };
+            }
+            if (fromMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'source', live.delta) };
+            if (toMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'target', live.delta) };
+            return f;
+        });
         const elementsById = new Map<string, BpmnElement>();
         for (const el of elements) {
             elementsById.set(el.id, el);
@@ -1320,7 +1410,7 @@ export class BpmnLiteEditor {
                 routes.set(flow.id, resolveWaypoints(flow, source, target));
             }
         }
-        const placed: LabelRect[] = [];
+        const placed: LabelRect[] = [...shapeLabels];
 
         for (const flow of flows) {
             const source = elementsById.get(flow.source);
@@ -1381,6 +1471,47 @@ export class BpmnLiteEditor {
 
         return root;
     }
+    /** The subprocesses an element sits in, at any depth. */
+    private scopeAncestors(element: BpmnElement): Set<string> {
+        const out = new Set<string>();
+        let cursor = element.parent;
+        while (cursor !== undefined && !out.has(cursor)) {
+            out.add(cursor);
+            cursor = this.state_.elements.find((e) => e.id === cursor)?.parent;
+        }
+        return out;
+    }
+
+
+    /**
+     * Moves each label drawn under its shape (events, gateways) to the first side, below, above, right or left, that no
+     * flow's route crosses, no other shape covers and no label placed before it overlaps. Returns the labels' diagram
+     * boxes, which the flows' labels then keep clear of.
+     */
+    private placeShapeLabels(elementsRoot: SVGGElement): LabelRect[] {
+        const elementsById = new Map(this.state_.elements.map((el) => [el.id, el]));
+        const routes: Array<ReadonlyArray<BpmnPosition>> = [];
+        for (const flow of this.state_.flows) {
+            const source = elementsById.get(flow.source);
+            const target = elementsById.get(flow.target);
+            if (source !== undefined && target !== undefined) routes.push(resolveWaypoints(flow, source, target));
+        }
+        const shapes = this.state_.elements.map((el) => ({
+            id: el.id,
+            rect: { x: el.position.x, y: el.position.y, width: el.size.width, height: el.size.height },
+        }));
+        const placed: LabelRect[] = [];
+        for (const node of Array.from(elementsRoot.children)) {
+            const element = elementsById.get(node.getAttribute('data-element-id') ?? '');
+            const text = node.querySelector<SVGTextElement>(':scope > text[data-label-placement="below"]');
+            if (element === undefined || text === null) continue;
+            // The subprocesses it sits in are around it on every side: never in the way of its label.
+            const around = this.scopeAncestors(element);
+            const { side } = chooseShapeLabelSide(element, labelBlockOf(text), { routes, shapes: shapes.filter((s) => !around.has(s.id)), placed });
+            moveShapeLabel(text, element.size, side);
+        }
+        return placed;
+    }
 
     /**
      * Lower paints earlier (further back). Containers rank by their own
@@ -1400,6 +1531,44 @@ export class BpmnLiteEditor {
         }
 
         return depth;
+    }
+
+    /**
+     * The dotted grid: a dot every {@link GRID_SIZE} units and a stronger one every five, on a rect far larger than any
+     * diagram, first in the canvas group so it pans and zooms with the shapes and paints behind them.
+     */
+    private mountGrid(): SVGGElement {
+        const doc = this.svgGroup.ownerDocument;
+        const id = `coolms-designer-grid-${this.instanceId}`;
+        const g = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
+        g.classList.add('coolms-designer__bpmn-grid');
+        g.setAttribute('pointer-events', 'none');
+        g.setAttribute('aria-hidden', 'true');
+        const defs = doc.createElementNS(SVG_NS, 'defs');
+        const pattern = doc.createElementNS(SVG_NS, 'pattern');
+        const major = GRID_SIZE * 5;
+        for (const [k, v] of Object.entries({ id, width: String(major), height: String(major), patternUnits: 'userSpaceOnUse' })) {
+            pattern.setAttribute(k, v);
+        }
+        for (let x = 0; x < major; x += GRID_SIZE) {
+            for (let y = 0; y < major; y += GRID_SIZE) {
+                const dot = doc.createElementNS(SVG_NS, 'circle');
+                dot.setAttribute('cx', String(x));
+                dot.setAttribute('cy', String(y));
+                dot.setAttribute('r', x === 0 && y === 0 ? '1.1' : '0.6');
+                dot.classList.add(x === 0 && y === 0 ? 'coolms-designer__bpmn-grid-major' : 'coolms-designer__bpmn-grid-dot');
+                pattern.appendChild(dot);
+            }
+        }
+        defs.appendChild(pattern);
+        g.appendChild(defs);
+        const rect = doc.createElementNS(SVG_NS, 'rect');
+        for (const [k, v] of Object.entries({ x: '-50000', y: '-50000', width: '100000', height: '100000', fill: `url(#${id})` })) {
+            rect.setAttribute(k, v);
+        }
+        g.appendChild(rect);
+        this.svgGroup.insertBefore(g, this.svgGroup.firstChild);
+        return g;
     }
 
     private refreshBannerVisibility(): void {

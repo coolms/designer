@@ -1540,6 +1540,18 @@
     --coolms-designer-dmn-output-bg:     #14331f;
 }
 
+/* The dotted grid shapes snap to: faint dots, a firmer one every five. */
+.coolms-designer__bpmn-grid-dot { fill: var(--coolms-designer-ink-muted, #6b7280); opacity: 0.35; }
+.coolms-designer__bpmn-grid-major { fill: var(--coolms-designer-ink-muted, #6b7280); opacity: 0.6; }
+
+/* Where a dragged shape lines up with another: a thin dashed line across both, the same width at any zoom. */
+.coolms-designer__bpmn-guide {
+    stroke: var(--coolms-designer-accent, #2563eb);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+    vector-effect: non-scaling-stroke;
+}
+
 /* The marquee a drag on empty canvas draws to select the elements inside it. */
 .coolms-designer__bpmn-marquee {
     fill: color-mix(in srgb, var(--coolms-designer-accent, #2563eb) 8%, transparent);
