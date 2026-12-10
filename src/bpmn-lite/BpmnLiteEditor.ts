@@ -1360,16 +1360,24 @@ export class BpmnLiteEditor {
         root.appendChild(defs);
 
         const markerUrl = `url(#${arrowheadMarkerId(this.instanceId)})`;
-        // A drag's live view draws the moved elements where they are being dragged, and shifts the hand-routed flows a
-        // group move takes along; the model itself is untouched.
+        // A drag's live view draws the moved elements where they are being dragged, and carries the hand-routed flows
+        // as the drop will (carryManualFlows): one whose two ends move, or that a group move shifts, shifts whole; one
+        // with one end moved takes that end along and bends to stay orthogonal. The model itself is untouched.
         const elements = live === undefined ? this.state_.elements : this.state_.elements.map((el) => {
             const p = live.positions.get(el.id);
             return p === undefined ? el : { ...el, position: { x: p.x, y: p.y } };
         });
-        const flows = live === undefined ? this.state_.flows : this.state_.flows.map((f) =>
-            live.shiftWhole.has(f.id) && f.waypoints !== undefined
-                ? { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + live.delta.x, y: p.y + live.delta.y })) }
-                : f);
+        const flows = live === undefined ? this.state_.flows : this.state_.flows.map((f) => {
+            if (f.waypoints === undefined || f.waypoints.length < 2 || (live.delta.x === 0 && live.delta.y === 0)) return f;
+            const fromMoved = live.positions.has(f.source);
+            const toMoved = live.positions.has(f.target);
+            if (live.shiftWhole.has(f.id) || (fromMoved && toMoved)) {
+                return { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + live.delta.x, y: p.y + live.delta.y })) };
+            }
+            if (fromMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'source', live.delta) };
+            if (toMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'target', live.delta) };
+            return f;
+        });
         const elementsById = new Map<string, BpmnElement>();
         for (const el of elements) {
             elementsById.set(el.id, el);

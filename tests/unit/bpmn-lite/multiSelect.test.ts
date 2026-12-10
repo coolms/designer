@@ -159,6 +159,21 @@ describe('multi-selection: pick several, move them together, connections follow'
         expect(editor.findFlow('ab')!.waypoints).toEqual(route);
     });
 
+    it('a move that bends a hand-placed route it does not shift: undo puts the exact route back, redo bends it again', () => {
+        // b -> c is hand-placed; moving a and b together takes its source end along and bends it to stay orthogonal.
+        const route = [{ x: 400, y: 120 }, { x: 450, y: 120 }, { x: 450, y: 140 }, { x: 500, y: 140 }];
+        editor.updateFlowWaypoints('bc', route);
+        click('a');
+        click('b', { shiftKey: true });
+        dragBy('a', 0, -60);
+        const bent = editor.findFlow('bc')!.waypoints;
+        expect(bent, 'the move bent the route').not.toEqual(route);
+        editor.commandStack.undo();
+        expect(editor.findFlow('bc')!.waypoints).toEqual(route);
+        editor.commandStack.redo();
+        expect(editor.findFlow('bc')!.waypoints).toEqual(bent);
+    });
+
     it('a single drag still moves one element alone', () => {
         click('a');
         dragBy('a', 0, 150);
