@@ -43,9 +43,29 @@ export class CommandStack {
     private undoStack: Command[] = [];
     private redoStack: Command[] = [];
     private readonly limit: number;
+    /**
+     * The command on top of the undo stack when the work was last saved: null for an empty stack, 'gone' once no undo
+     * or redo can bring that state back (its command fell off the history, or a new command replaced the redo branch
+     * it was on).
+     */
+    private savedTop: Command | null | 'gone' = null;
 
     constructor(options: { limit?: number } = {}) {
         this.limit = Math.max(1, options.limit ?? 100);
+    }
+
+    /** Marks the present state as saved: {@link atSavedPoint} holds until a command, an undo or a redo moves off it. */
+    markSaved(): void {
+        this.savedTop = this.undoStack[this.undoStack.length - 1] ?? null;
+        this.emitter.emit('change', undefined);
+    }
+
+    /**
+     * Whether the work is as it was last saved (or as loaded, before any save): true again when undo or redo comes
+     * back to that state, so undoing every change leaves nothing unsaved.
+     */
+    get atSavedPoint(): boolean {
+        return (this.undoStack[this.undoStack.length - 1] ?? null) === this.savedTop;
     }
 
     /**
@@ -55,9 +75,13 @@ export class CommandStack {
      */
     execute(command: Command): void {
         command.apply();
+        // The saved state lay ahead on the redo branch this command replaces: no undo or redo reaches it any more.
+        if (this.savedTop !== 'gone' && this.redoStack.includes(this.savedTop as Command)) this.savedTop = 'gone';
         this.undoStack.push(command);
         if (this.undoStack.length > this.limit) {
-            this.undoStack.shift();
+            const dropped = this.undoStack.shift();
+            // The saved state was that command's, or the empty stack before it: undo can no longer get back to it.
+            if (dropped === this.savedTop || this.savedTop === null) this.savedTop = 'gone';
         }
         this.redoStack = [];
         this.emitter.emit('change', undefined);
@@ -94,6 +118,8 @@ export class CommandStack {
         const had = this.undoStack.length > 0 || this.redoStack.length > 0;
         this.undoStack = [];
         this.redoStack = [];
+        // A fresh model is as it was loaded: the saved state.
+        this.savedTop = null;
         if (had) {
             this.emitter.emit('change', undefined);
         }

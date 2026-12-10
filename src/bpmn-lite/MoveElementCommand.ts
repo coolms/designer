@@ -31,6 +31,11 @@ export class MoveElementCommand implements Command {
         private readonly fromPosition: BpmnPosition,
         private readonly toPosition: BpmnPosition,
         elementLabel?: string,
+        /**
+         * The scope change the drop makes: the element left `from` (a subprocess id, null for the process root) for
+         * `to`. Absent when it stayed in its scope. Undo puts it back where it was.
+         */
+        private readonly scopeChange?: { readonly from: string | null; readonly to: string | null },
     ) {
         const tag = elementLabel !== undefined && elementLabel.length > 0
             ? elementLabel
@@ -42,11 +47,18 @@ export class MoveElementCommand implements Command {
         // The hand-placed routes as they were, so undo puts back the exact route even where the move put a bend in.
         this.routesBefore = this.editor.manualRoutes();
         this.editor.updateElementPosition(this.elementId, this.toPosition);
+        if (this.scopeChange !== undefined) this.editor.updateElementScope(this.elementId, this.scopeChange.to);
     }
 
     revert(): void {
+        if (this.scopeChange !== undefined) this.editor.updateElementScope(this.elementId, this.scopeChange.from);
         this.editor.updateElementPosition(this.elementId, this.fromPosition);
         if (this.routesBefore !== null) this.editor.restoreManualRoutes(this.routesBefore);
+    }
+
+    /** Test affordance -- the scope change this move makes, if any. */
+    get scope(): { readonly from: string | null; readonly to: string | null } | undefined {
+        return this.scopeChange;
     }
 
     /** Test affordance -- the element id this command targets. */
