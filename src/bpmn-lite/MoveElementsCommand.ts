@@ -21,6 +21,7 @@ export interface ElementMove {
 export class MoveElementsCommand implements Command {
     readonly label: string;
     private shifted: Array<{ id: string; route: ReadonlyArray<BpmnPosition> }> = [];
+    private routesBefore: ReadonlyMap<string, ReadonlyArray<BpmnPosition> | undefined> | null = null;
 
     constructor(
         private readonly editor: BpmnLiteEditor,
@@ -31,6 +32,9 @@ export class MoveElementsCommand implements Command {
     }
 
     apply(): void {
+        // Every hand-placed route as it was: a move can put a bend into a route it does not shift, and undo puts the
+        // exact route back.
+        this.routesBefore = this.editor.manualRoutes();
         const first = this.moves[0];
         const delta = first === undefined ? { x: 0, y: 0 } : { x: first.to.x - first.from.x, y: first.to.y - first.from.y };
         this.shifted = this.editor.state.flows
@@ -44,9 +48,11 @@ export class MoveElementsCommand implements Command {
     }
 
     revert(): void {
-        for (const s of this.shifted) this.editor.updateFlowWaypoints(s.id, s.route);
         for (const m of [...this.moves].reverse()) if (m.scope !== undefined) this.editor.updateElementScope(m.id, m.scope.from);
         for (const m of [...this.moves].reverse()) this.editor.updateElementPosition(m.id, m.from);
+        // The routes last: putting an element back can bend a route again, so the saved routes go back after it.
+        if (this.routesBefore !== null) this.editor.restoreManualRoutes(this.routesBefore);
+        else for (const s of this.shifted) this.editor.updateFlowWaypoints(s.id, s.route);
     }
 
     /** Test affordance -- the moves this command makes. */
