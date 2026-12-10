@@ -20,6 +20,7 @@ import type { FlowLabelContext, LabelRect } from './renderers/flowLabelPlacement
 import { ElementRendererRegistry } from './renderers/ElementRendererRegistry.js';
 import { defaultElementRendererRegistry } from './renderers/nodeRenderers.js';
 import { computeOrthogonalRoute } from './renderers/routing.js';
+import { GRID_SIZE, snapToGrid } from './alignment.js';
 import { chooseShapeLabelSide, labelBlockOf, moveShapeLabel } from './renderers/shapeLabelPlacement.js';
 import { moveEndOrthogonally } from './renderers/orthogonalEdit.js';
 import { SVG_NS } from './renderers/svg.js';
@@ -67,6 +68,10 @@ export interface BpmnLiteEditorOptions {
      */
     readonly flowRenderer?: EdgeRenderer;
     readonly initialModel?: BpmnLiteModel;
+    /**
+     * Draw the dotted grid shapes snap to, behind the diagram (on by default). A read-only viewer may turn it off.
+     */
+    readonly grid?: boolean;
 }
 
 interface BpmnLiteEvents extends Record<string, unknown> {
@@ -121,6 +126,8 @@ export class BpmnLiteEditor {
     private readonly renderers: ElementRendererRegistry;
     private readonly flowRenderer: EdgeRenderer;
     private readonly instanceId: number;
+    /** The dotted grid behind the diagram, when drawn. */
+    private gridEl: SVGGElement | null = null;
     /**
      * the editor-owned selection state. Consumers
      * (BpmnLitePropertyPanel, BpmnLiteSelectionController) read it
@@ -141,6 +148,7 @@ export class BpmnLiteEditor {
         this.flowRenderer = options.flowRenderer ?? renderSequenceFlow;
         this.state_ = options.initialModel ?? emptyBpmnLiteModel();
         this.bannerEl = this.mountBanner(options.host);
+        if (options.grid !== false) this.gridEl = this.mountGrid();
         this.selection_ = new BpmnLiteSelection();
         // When the selection changes, refresh the highlight classes
         // on the painted groups -- a cheap surgical pass, NOT a full
@@ -330,8 +338,8 @@ export class BpmnLiteEditor {
             id: this.nextElementId(kind),
             type: kind,
             position: docked?.position ?? {
-                x: world.x - geometry.size.width / 2,
-                y: world.y - geometry.size.height / 2,
+                x: snapToGrid(world.x - geometry.size.width / 2, GRID_SIZE),
+                y: snapToGrid(world.y - geometry.size.height / 2, GRID_SIZE),
             },
             size: geometry.size,
             ...(scope !== null ? { parent: scope.id } : {}),
@@ -1201,6 +1209,8 @@ export class BpmnLiteEditor {
         this.disposed = true;
         this.offSelectionChange();
         this.selection_.dispose();
+        this.gridEl?.remove();
+        this.gridEl = null;
         if (this.paintedFlows !== null) {
             this.paintedFlows.remove();
             this.paintedFlows = null;
@@ -1521,6 +1531,44 @@ export class BpmnLiteEditor {
         }
 
         return depth;
+    }
+
+    /**
+     * The dotted grid: a dot every {@link GRID_SIZE} units and a stronger one every five, on a rect far larger than any
+     * diagram, first in the canvas group so it pans and zooms with the shapes and paints behind them.
+     */
+    private mountGrid(): SVGGElement {
+        const doc = this.svgGroup.ownerDocument;
+        const id = `coolms-designer-grid-${this.instanceId}`;
+        const g = doc.createElementNS(SVG_NS, 'g') as SVGGElement;
+        g.classList.add('coolms-designer__bpmn-grid');
+        g.setAttribute('pointer-events', 'none');
+        g.setAttribute('aria-hidden', 'true');
+        const defs = doc.createElementNS(SVG_NS, 'defs');
+        const pattern = doc.createElementNS(SVG_NS, 'pattern');
+        const major = GRID_SIZE * 5;
+        for (const [k, v] of Object.entries({ id, width: String(major), height: String(major), patternUnits: 'userSpaceOnUse' })) {
+            pattern.setAttribute(k, v);
+        }
+        for (let x = 0; x < major; x += GRID_SIZE) {
+            for (let y = 0; y < major; y += GRID_SIZE) {
+                const dot = doc.createElementNS(SVG_NS, 'circle');
+                dot.setAttribute('cx', String(x));
+                dot.setAttribute('cy', String(y));
+                dot.setAttribute('r', x === 0 && y === 0 ? '1.1' : '0.6');
+                dot.classList.add(x === 0 && y === 0 ? 'coolms-designer__bpmn-grid-major' : 'coolms-designer__bpmn-grid-dot');
+                pattern.appendChild(dot);
+            }
+        }
+        defs.appendChild(pattern);
+        g.appendChild(defs);
+        const rect = doc.createElementNS(SVG_NS, 'rect');
+        for (const [k, v] of Object.entries({ x: '-50000', y: '-50000', width: '100000', height: '100000', fill: `url(#${id})` })) {
+            rect.setAttribute(k, v);
+        }
+        g.appendChild(rect);
+        this.svgGroup.insertBefore(g, this.svgGroup.firstChild);
+        return g;
     }
 
     private refreshBannerVisibility(): void {

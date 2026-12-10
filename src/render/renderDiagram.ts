@@ -203,7 +203,8 @@ function mount(shell: Editor, options: RenderDiagramOptions): MountedSurface {
 
     switch (options.surface) {
         case 'bpmn-lite': {
-            const editor = new BpmnLiteEditor(wiring);
+            // No grid in a rendered picture: its rect spans 100000 units and would become the picture's bounds.
+            const editor = new BpmnLiteEditor({ ...wiring, grid: false });
             const model = options.model;
             editor.load({ ...model, elements: autoLayoutBpmnLite(model.elements, model.flows) });
             return editor;
