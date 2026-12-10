@@ -10,6 +10,7 @@ describes.
 
 ## Unreleased
 
+- The decision table can be shown read only (`DmnTableEditorOptions.readOnly`): every field keeps its value and takes no input, the name and the hit policy look like fields that take none, and no add or remove button is drawn.
 - `@coolms/designer/global` has types: `dist/global.d.ts` declares `window.CoolmsDesigner`, which the `<script>`-tag build sets, as the module entry's exports. Before, the export named no types.
 - `sideEffects` names the two files that have any: the `<script>`-tag build (it sets the global) and the stylesheet. The module entry does nothing on import, so a bundler may drop what it does not use.
 
