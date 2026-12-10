@@ -15,6 +15,7 @@ export { Toolbar } from './Toolbar.js';
 export type { ToolbarOptions, ToolbarLabels } from './Toolbar.js';
 export { Sidebar } from './Sidebar.js';
 export { PaletteRail } from './PaletteRail.js';
+export type { PaletteRailOptions } from './PaletteRail.js';
 export type { SidebarOptions } from './Sidebar.js';
 export { XRefs } from './XRefs.js';
 export type { XRefItem } from './XRefs.js';

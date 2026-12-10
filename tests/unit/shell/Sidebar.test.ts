@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar } from '../../../src/shell/Sidebar.js';
 
 /**
- * F-8 redesign: the Sidebar is now a property-panel-only slide-over
- * panel (no palette section), and DEFAULTS to collapsed. The BPMN
+ * The Sidebar is a property-panel-only panel docked in the body row
+ * (no palette section), and DEFAULTS to collapsed. The BPMN
  * dialog auto-toggles it based on selection state. These tests pin
  * the new contract.
  */
@@ -30,8 +30,8 @@ describe('Sidebar', () => {
         expect(aside).not.toBeNull();
         expect(aside?.classList.contains('coolms-designer__sidebar--right')).toBe(true);
         expect(aside?.classList.contains('coolms-designer__sidebar--collapsed')).toBe(true);
-        // F-8: width stays inline even when collapsed (slide-over leaves
-        // the panel's intrinsic size stable so re-entry doesn't flicker).
+        // The expanded width stays inline when collapsed (CSS does not
+        // draw a collapsed panel; reopening takes the same width).
         expect(aside?.style.width).toBe('280px');
         expect(sidebar.isCollapsed).toBe(true);
     });

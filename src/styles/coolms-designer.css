@@ -111,10 +111,8 @@
     flex-direction: row;
     min-height: 0;          /* allow children to shrink so the canvas can scroll */
     min-width: 0;
-    /* F-8 redesign -- body is the positioning context for the
-     * slide-over sidebar. The sidebar uses absolute positioning
-     * inside the body so opening/closing on selection change does
-     * NOT shrink/grow the canvas (Figma right-rail behaviour). */
+    /* The positioning context for the canvas's own overlays; the rail
+     * and the sidebar take their widths in this row beside the canvas. */
     position: relative;
 }
 
@@ -306,61 +304,115 @@
     margin-bottom: 0;
 }
 
+/* The switch between tiles with names and icons only, at the rail's top. */
+.coolms-designer__palette-rail-head {
+    display: flex;
+    justify-content: flex-end;
+    padding: 8px 8px 0;
+}
+
+.coolms-designer__palette-rail-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--coolms-designer-line);
+    border-radius: var(--coolms-designer-radius);
+    background: transparent;
+    color: var(--coolms-designer-ink-muted);
+    cursor: pointer;
+}
+
+.coolms-designer__palette-rail-toggle:hover {
+    background: var(--coolms-designer-surface-sunken);
+    color: var(--coolms-designer-ink);
+}
+
+/* Pressed: the host's selected colours (the accent, in the admin), never the engine's own blue; the designer's accent
+ * family only where no host declares them. */
+.coolms-designer__palette-rail-toggle[aria-pressed="true"] {
+    background: var(--cms-selected-light, var(--coolms-designer-accent-wash));
+    border-color: var(--cms-selected, var(--coolms-designer-accent));
+    color: var(--cms-selected-text, var(--coolms-designer-accent-strong));
+}
+
+/* With icons only: a tile's name beside it on hover or focus, drawn fixed so the rail's scrolling box never clips it. */
+.coolms-designer__palette-rail-tip {
+    position: fixed;
+    z-index: 30;
+    transform: translateY(-50%);
+    padding: 4px 8px;
+    border-radius: var(--coolms-designer-radius);
+    background: var(--coolms-designer-ink-strong);
+    color: var(--coolms-designer-paper);
+    font: var(--coolms-designer-font);
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.coolms-designer__palette-rail-tip[hidden] {
+    display: none;
+}
+
+.coolms-designer__palette-rail-toggle:focus-visible {
+    outline: 2px solid var(--coolms-designer-focus);
+    outline-offset: 1px;
+}
+
+/* Icons only: one narrow column, the names kept as each tile's accessible name and tooltip. */
+.coolms-designer__palette-rail--icons {
+    width: 64px;
+}
+
+.coolms-designer__palette-rail--icons .coolms-designer__palette-rail-head {
+    justify-content: center;
+}
+
+.coolms-designer__palette-rail--icons .coolms-designer__palette-rail-tiles {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.coolms-designer__palette-rail--icons .coolms-designer__palette-label {
+    display: none;
+}
+
 /*
  * Sidebar — palette + property panel host.
  * --------------------------------------------------------------
  */
 
 /*
- * F-8 redesign -- sidebar is a FLOATING slide-over panel, not a flex
- * sibling that shrinks the canvas. `position: absolute` inside the
- * body element (which now has `position: relative`) pins it to the
- * right edge; `transform: translateX(...)` animates it on/off when
- * the consumer flips `setCollapsed`. The canvas underneath is the
- * full body width regardless of panel state, so opening/closing
- * doesn't reflow the diagram (Figma right-rail behaviour).
- *
- * Z-index keeps the sidebar above canvas overlays + the floating
- * connect-mode rubber band. Drop-shadow lifts it off the canvas
- * visually.
+ * The sidebar is docked: it takes its width in the body's row, beside
+ * the canvas (its width comes inline from JS), so opening it narrows
+ * the canvas and nothing of the diagram is ever under it. Collapsed,
+ * it is not drawn and the canvas has the whole row; the host opens it
+ * again (the BPMN-Lite page on selection).
  */
 .coolms-designer__sidebar {
     --coolms-designer-sidebar-bg: var(--coolms-designer-surface-raised);
     --coolms-designer-sidebar-border: var(--coolms-designer-line);
 
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    position: relative;
+    flex: 0 0 auto;
     display: flex;
+    min-height: 0;
     background: var(--coolms-designer-sidebar-bg);
     border-left: 1px solid var(--coolms-designer-sidebar-border);
     width: 280px;          /* default; overridden by inline style from JS */
-    box-shadow: -4px 0 16px var(--coolms-designer-shadow-panel, rgba(0, 0, 0, 0.06));
-    transform: translateX(0);
-    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
-    z-index: 10;
 }
 
 .coolms-designer__sidebar--left {
-    right: auto;
-    left: 0;
     border-left: none;
     border-right: 1px solid var(--coolms-designer-sidebar-border);
     flex-direction: row-reverse;
-    box-shadow: 4px 0 16px var(--coolms-designer-shadow-panel, rgba(0, 0, 0, 0.06));
 }
 
-/* F-8 slide-over -- collapsed panel slides ENTIRELY off the right
- * edge (left edge for sidebar--left). The toggle button goes with
- * it; manual re-expansion happens via consumer-driven setCollapsed
- * (BPMN-Lite dialog wires this to selection.onChange). */
 .coolms-designer__sidebar--collapsed {
-    transform: translateX(100%);
-}
-
-.coolms-designer__sidebar--left.coolms-designer__sidebar--collapsed {
-    transform: translateX(-100%);
+    display: none;
 }
 
 .coolms-designer__sidebar-toggle {
@@ -717,6 +769,7 @@
 
 .coolms-designer__canvas {
     flex: 1 1 auto;
+    min-width: 0;
     width: 100%;
     height: 100%;
     display: block;

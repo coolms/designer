@@ -134,6 +134,17 @@ describe('ConnectHandleController', () => {
         c.dispose();
     });
 
+    it('a move passing under the cursor with a button held hides the handle, never leaves it where the element was', () => {
+        const c = new ConnectHandleController({ editor });
+        hover(elementGroup('a'), 150, 140);
+        expect(c.handleVisible).toBe(true);
+        elementGroup('a').dispatchEvent(new PointerEvent('pointermove', { clientX: 190, clientY: 160, buttons: 1, bubbles: true }));
+        expect(c.handleVisible).toBe(false);
+        hover(elementGroup('a'), 150, 140);
+        expect(c.handleVisible, 'shown again once the button is up').toBe(true);
+        c.dispose();
+    });
+
     it('hovering empty canvas hides the handle', () => {
         const c = new ConnectHandleController({ editor });
         hover(elementGroup('a'), 150, 140);
