@@ -21,6 +21,7 @@ import { ElementRendererRegistry } from './renderers/ElementRendererRegistry.js'
 import { defaultElementRendererRegistry } from './renderers/nodeRenderers.js';
 import { computeOrthogonalRoute } from './renderers/routing.js';
 import { GRID_SIZE, snapToGrid } from './alignment.js';
+import { chooseShapeLabelSide, labelBlockOf, moveShapeLabel } from './renderers/shapeLabelPlacement.js';
 import { moveEndOrthogonally } from './renderers/orthogonalEdit.js';
 import { SVG_NS } from './renderers/svg.js';
 import { emptyBpmnLiteModel } from './types.js';
@@ -1088,7 +1089,7 @@ export class BpmnLiteEditor {
         const shown = this.paintedFlows;
         if (shown === null) return;
         if (this.flowPreview === null) this.flowPreview = { original: shown };
-        const next = this.paintFlowsGroup(shown.ownerDocument, { positions, delta, shiftWhole });
+        const next = this.paintFlowsGroup(shown.ownerDocument, [], { positions, delta, shiftWhole });
         shown.replaceWith(next);
         this.paintedFlows = next;
         this.refreshSelectionHighlight();
@@ -1298,8 +1299,11 @@ export class BpmnLiteEditor {
         }
 
         const doc = this.svgGroup.ownerDocument;
-        const flowsRoot = this.paintFlowsGroup(doc);
+        // Shapes first, so each event's and gateway's label takes a side no flow crosses and the flows' labels keep
+        // clear of it; the flows still paint underneath.
         const elementsRoot = this.paintElementsGroup(doc);
+        const shapeLabels = this.placeShapeLabels(elementsRoot);
+        const flowsRoot = this.paintFlowsGroup(doc, shapeLabels);
 
         this.svgGroup.appendChild(flowsRoot);
         this.svgGroup.appendChild(elementsRoot);
@@ -1356,6 +1360,7 @@ export class BpmnLiteEditor {
      */
     private paintFlowsGroup(
         doc: Document,
+        shapeLabels: ReadonlyArray<LabelRect> = [],
         live?: {
             readonly positions: ReadonlyMap<string, BpmnPosition>;
             readonly delta: BpmnPosition;
@@ -1405,7 +1410,7 @@ export class BpmnLiteEditor {
                 routes.set(flow.id, resolveWaypoints(flow, source, target));
             }
         }
-        const placed: LabelRect[] = [];
+        const placed: LabelRect[] = [...shapeLabels];
 
         for (const flow of flows) {
             const source = elementsById.get(flow.source);
@@ -1465,6 +1470,47 @@ export class BpmnLiteEditor {
         }
 
         return root;
+    }
+    /** The subprocesses an element sits in, at any depth. */
+    private scopeAncestors(element: BpmnElement): Set<string> {
+        const out = new Set<string>();
+        let cursor = element.parent;
+        while (cursor !== undefined && !out.has(cursor)) {
+            out.add(cursor);
+            cursor = this.state_.elements.find((e) => e.id === cursor)?.parent;
+        }
+        return out;
+    }
+
+
+    /**
+     * Moves each label drawn under its shape (events, gateways) to the first side, below, above, right or left, that no
+     * flow's route crosses, no other shape covers and no label placed before it overlaps. Returns the labels' diagram
+     * boxes, which the flows' labels then keep clear of.
+     */
+    private placeShapeLabels(elementsRoot: SVGGElement): LabelRect[] {
+        const elementsById = new Map(this.state_.elements.map((el) => [el.id, el]));
+        const routes: Array<ReadonlyArray<BpmnPosition>> = [];
+        for (const flow of this.state_.flows) {
+            const source = elementsById.get(flow.source);
+            const target = elementsById.get(flow.target);
+            if (source !== undefined && target !== undefined) routes.push(resolveWaypoints(flow, source, target));
+        }
+        const shapes = this.state_.elements.map((el) => ({
+            id: el.id,
+            rect: { x: el.position.x, y: el.position.y, width: el.size.width, height: el.size.height },
+        }));
+        const placed: LabelRect[] = [];
+        for (const node of Array.from(elementsRoot.children)) {
+            const element = elementsById.get(node.getAttribute('data-element-id') ?? '');
+            const text = node.querySelector<SVGTextElement>(':scope > text[data-label-placement="below"]');
+            if (element === undefined || text === null) continue;
+            // The subprocesses it sits in are around it on every side: never in the way of its label.
+            const around = this.scopeAncestors(element);
+            const { side } = chooseShapeLabelSide(element, labelBlockOf(text), { routes, shapes: shapes.filter((s) => !around.has(s.id)), placed });
+            moveShapeLabel(text, element.size, side);
+        }
+        return placed;
     }
 
     /**
