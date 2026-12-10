@@ -93,10 +93,11 @@ describe('drag and drop across scopes', () => {
     });
 
     it('a move within the scope changes no scope and lights nothing', () => {
-        dragBy('c', 40, 20);
+        // To a place where no edge or centre lines up with another shape's, so nothing snaps.
+        dragBy('c', 30, 30);
         expect(svgGroup.querySelector(`.${LIT}`)).toBeNull();
         drop();
-        expect(editor.findElement('c')).toMatchObject({ parent: 'sp', position: { x: 390, y: 170 } });
+        expect(editor.findElement('c')).toMatchObject({ parent: 'sp', position: { x: 380, y: 180 } });
     });
 
     it('a subprocess carries its contents along live, and never captures itself', () => {
