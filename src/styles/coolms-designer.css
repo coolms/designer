@@ -83,6 +83,8 @@
     --coolms-designer-banner-pad: 0.5rem 0.75rem;
     --coolms-designer-font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
     --coolms-designer-radius: 4px;
+    --coolms-designer-radius-md: 6px;
+    --coolms-designer-radius-lg: 8px;
 
     /*
      * Internal layout (private — do not override in consumer CSS).
@@ -198,7 +200,7 @@
     height: 28px;
     padding: 0 8px;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--coolms-designer-radius);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -526,7 +528,7 @@
     width: 100%;
     padding: 4px 8px;
     border: 1px solid var(--coolms-designer-field-input-border);
-    border-radius: 4px;
+    border-radius: var(--coolms-designer-radius);
     background: var(--coolms-designer-field-input-bg);
     font: inherit;
     font-size: 13px;
@@ -638,7 +640,7 @@
 .coolms-designer__dmn-table-header-field > select {
     padding: 4px 8px;
     border: 1px solid var(--coolms-designer-dmn-border);
-    border-radius: 4px;
+    border-radius: var(--coolms-designer-radius);
     font: inherit;
     min-width: 120px;
 }
@@ -765,7 +767,7 @@
 .coolms-designer__dmn-table-col-delete {
     border: 1px solid var(--coolms-designer-dmn-border);
     background: var(--coolms-designer-paper, #ffffff);
-    border-radius: 4px;
+    border-radius: var(--coolms-designer-radius);
     padding: 2px 8px;
     cursor: pointer;
     font: inherit;
@@ -1075,7 +1077,7 @@
     margin-bottom: 8px;
     background: var(--coolms-designer-paper, #ffffff);
     border: 1px solid var(--coolms-designer-line, #e5e7eb);
-    border-radius: 8px;
+    border-radius: var(--coolms-designer-radius-lg);
     color: var(--coolms-designer-ink-soft, #4b5563);
     font: 500 12px/1.2 system-ui, -apple-system, BlinkMacSystemFont,
         "Segoe UI", "Helvetica Neue", Arial, sans-serif;
@@ -1124,7 +1126,7 @@
     margin-bottom: 0;
     flex-direction: row;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--coolms-designer-radius);
     background: transparent;
     box-shadow: none;
     gap: 0;
@@ -1189,7 +1191,7 @@
     padding: 6px 10px;
     background: var(--coolms-designer-paper, #ffffff);
     border: 1.5px solid var(--coolms-designer-accent, #2563eb);
-    border-radius: 6px;
+    border-radius: var(--coolms-designer-radius-md);
     color: var(--coolms-designer-ink, #1f2937);
     font: 500 12px/1.2 system-ui, -apple-system, BlinkMacSystemFont,
         "Segoe UI", "Helvetica Neue", Arial, sans-serif;
