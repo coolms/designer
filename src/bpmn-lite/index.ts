@@ -56,6 +56,7 @@ export type { PanModeOptions } from './PanMode.js';
 
 // polish-bundle (F-7.1) -- drag-to-move on existing elements.
 export { MoveElementCommand } from './MoveElementCommand.js';
+export { MoveElementsCommand, type ElementMove } from './MoveElementsCommand.js';
 export { MoveElementController } from './MoveElementController.js';
 export type { MoveElementControllerOptions } from './MoveElementController.js';
 
