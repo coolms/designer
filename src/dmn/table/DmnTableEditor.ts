@@ -18,6 +18,11 @@ export interface DmnTableEditorOptions {
     readonly commands: CommandStack;
     /** Initial decision table. Defaults to an empty 1x1 starter. */
     readonly initialModel?: DecisionTableModel;
+    /**
+     * Shown, not changed (a deployed version): every field reads and none takes input, and the add and remove buttons
+     * are not drawn. Defaults to false.
+     */
+    readonly readOnly?: boolean;
 }
 
 /**
@@ -44,7 +49,7 @@ export class DmnTableEditor {
 
     constructor(options: DmnTableEditorOptions) {
         this.model = new DmnTableModel(options.initialModel);
-        this.view = new DmnTableView(options.host, this.model, options.commands, options.t);
+        this.view = new DmnTableView(options.host, this.model, options.commands, options.t, options.readOnly ?? false);
     }
 
     /** Current model snapshot. */

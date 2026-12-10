@@ -285,4 +285,23 @@ describe('DmnTableEditor — integration', () => {
             expect(() => e.dispose()).not.toThrow();
         });
     });
+
+    describe('read only', () => {
+        it('shows every field without letting it change, and draws no add or remove button', () => {
+            editor = new DmnTableEditor({ host, commands, readOnly: true });
+            const root = editor.element;
+            expect(root.classList.contains('coolms-designer__dmn-table--read-only')).toBe(true);
+            const inputs = [...root.querySelectorAll('input')];
+            expect(inputs.length).toBeGreaterThan(0);
+            expect(inputs.every((i) => i.readOnly)).toBe(true);
+            expect([...root.querySelectorAll('select')].every((s) => s.disabled)).toBe(true);
+            expect(root.querySelectorAll('button').length).toBe(0);
+        });
+
+        it('the control: an editable table draws its buttons and takes input', () => {
+            const root = make().element;
+            expect(root.querySelectorAll('button').length).toBeGreaterThan(0);
+            expect([...root.querySelectorAll('input')].some((i) => !i.readOnly)).toBe(true);
+        });
+    });
 });
