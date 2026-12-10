@@ -402,7 +402,34 @@
     min-height: 0;
     background: var(--coolms-designer-sidebar-bg);
     border-left: 1px solid var(--coolms-designer-sidebar-border);
-    width: 280px;          /* default; overridden by inline style from JS */
+    width: 400px;          /* default; overridden by inline style from JS */
+}
+
+/* The panel's inner edge: a strip over the border, dragged to resize the panel; it shows on hover, focus and drag. */
+.coolms-designer__sidebar-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    width: 8px;
+    z-index: 2;
+    cursor: col-resize;
+    touch-action: none;
+}
+.coolms-designer__sidebar--left .coolms-designer__sidebar-resize {
+    left: auto;
+    right: -4px;
+}
+.coolms-designer__sidebar-resize:hover,
+.coolms-designer__sidebar--resizing .coolms-designer__sidebar-resize {
+    background: linear-gradient(to right, transparent 3px, var(--coolms-designer-focus) 3px, var(--coolms-designer-focus) 5px, transparent 5px);
+}
+.coolms-designer__sidebar-resize:focus-visible {
+    outline: 2px solid var(--coolms-designer-focus);
+    outline-offset: -2px;
+}
+.coolms-designer__sidebar--resizing {
+    user-select: none;
 }
 
 .coolms-designer__sidebar--left {

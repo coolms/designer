@@ -204,6 +204,7 @@
     "designer.palette.subtype.timer": "Timer",
     "designer.palette.variant.serviceTask": "Service Task",
     "designer.palette.variant.userTask": "User Task",
+    "designer.sidebar.resize": "Resize the properties panel",
     "designer.sidebar.toggle": "Toggle sidebar",
     "designer.sm.banner.subtitle": "Add a place to start modelling your state machine",
     "designer.sm.banner.title": "State Machine editor",
