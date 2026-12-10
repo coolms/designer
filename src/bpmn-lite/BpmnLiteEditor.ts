@@ -21,6 +21,7 @@ import { ElementRendererRegistry } from './renderers/ElementRendererRegistry.js'
 import { defaultElementRendererRegistry } from './renderers/nodeRenderers.js';
 import { computeOrthogonalRoute } from './renderers/routing.js';
 import { GRID_SIZE, snapToGrid } from './alignment.js';
+import { moveEndOrthogonally } from './renderers/orthogonalEdit.js';
 import { SVG_NS } from './renderers/svg.js';
 import { emptyBpmnLiteModel } from './types.js';
 import type {
@@ -630,6 +631,70 @@ export class BpmnLiteEditor {
      * flows, matching what the engine parser produces on the
      * inverse trip.
      */
+    /**
+     * Every flow's hand-placed route, by flow id (undefined for an auto-routed one): what a move puts back on undo,
+     * since carrying a route's end may have put a bend in it.
+     */
+    manualRoutes(): Map<string, ReadonlyArray<BpmnPosition> | undefined> {
+        return new Map(this.state_.flows.map((f) => [f.id, f.waypoints === undefined ? undefined : [...f.waypoints]]));
+    }
+
+    /** Puts back the routes {@link manualRoutes} took, then repaints and emits `change`. */
+    restoreManualRoutes(routes: ReadonlyMap<string, ReadonlyArray<BpmnPosition> | undefined>): void {
+        if (this.disposed) return;
+        this.state_ = {
+            ...this.state_,
+            flows: this.state_.flows.map((f) => {
+                if (!routes.has(f.id)) return f;
+                const route = routes.get(f.id);
+                return route === undefined ? this.flowWithoutWaypoints(f) : { ...f, waypoints: [...route] };
+            }),
+        };
+        this.repaint();
+        this.emitter.emit('change', this.state_);
+    }
+
+    /** The element and what moves with it: its boundary events and, for a subprocess, everything inside, at any depth. */
+    private movingWith(id: string): Set<string> {
+        const out = new Set<string>([id]);
+        let grew = true;
+        while (grew) {
+            grew = false;
+            for (const e of this.state_.elements) {
+                if (out.has(e.id)) continue;
+                const rides = (e.attachedTo !== undefined && out.has(e.attachedTo)) || (e.parent !== undefined && out.has(e.parent));
+                if (rides) {
+                    out.add(e.id);
+                    grew = true;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A hand-routed flow keeps hold of the shapes it joins: a flow whose two ends both moved shifts whole; one whose
+     * source or target moved takes that end along, and the next bend follows so the route stays orthogonal.
+     * Auto-routed flows need nothing, they are routed again on paint.
+     */
+    private carryManualFlows(moved: ReadonlySet<string>, delta: BpmnPosition): void {
+        if (delta.x === 0 && delta.y === 0) return;
+        this.state_ = {
+            ...this.state_,
+            flows: this.state_.flows.map((f) => {
+                if (f.waypoints === undefined || f.waypoints.length < 2) return f;
+                const fromMoved = moved.has(f.source);
+                const toMoved = moved.has(f.target);
+                if (fromMoved && toMoved) {
+                    return { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y })) };
+                }
+                if (fromMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'source', delta) };
+                if (toMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'target', delta) };
+                return f;
+            }),
+        };
+    }
+
     private flowWithoutWaypoints(flow: BpmnSequenceFlow): BpmnSequenceFlow {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { waypoints: _drop, ...rest } = flow;
@@ -680,8 +745,10 @@ export class BpmnLiteEditor {
                 i === idx ? nextElement : e,
             ),
         };
+        const moved = this.movingWith(id);
         this.shiftAttachedBoundaries(id, delta);
         this.shiftScopeContents(id, delta);
+        this.carryManualFlows(moved, delta);
         this.repaint();
         this.emitter.emit('change', this.state_);
         return true;
@@ -1303,16 +1370,24 @@ export class BpmnLiteEditor {
         root.appendChild(defs);
 
         const markerUrl = `url(#${arrowheadMarkerId(this.instanceId)})`;
-        // A drag's live view draws the moved elements where they are being dragged, and shifts the hand-routed flows a
-        // group move takes along; the model itself is untouched.
+        // A drag's live view draws the moved elements where they are being dragged, and carries the hand-routed flows
+        // as the drop will (carryManualFlows): one whose two ends move, or that a group move shifts, shifts whole; one
+        // with one end moved takes that end along and bends to stay orthogonal. The model itself is untouched.
         const elements = live === undefined ? this.state_.elements : this.state_.elements.map((el) => {
             const p = live.positions.get(el.id);
             return p === undefined ? el : { ...el, position: { x: p.x, y: p.y } };
         });
-        const flows = live === undefined ? this.state_.flows : this.state_.flows.map((f) =>
-            live.shiftWhole.has(f.id) && f.waypoints !== undefined
-                ? { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + live.delta.x, y: p.y + live.delta.y })) }
-                : f);
+        const flows = live === undefined ? this.state_.flows : this.state_.flows.map((f) => {
+            if (f.waypoints === undefined || f.waypoints.length < 2 || (live.delta.x === 0 && live.delta.y === 0)) return f;
+            const fromMoved = live.positions.has(f.source);
+            const toMoved = live.positions.has(f.target);
+            if (live.shiftWhole.has(f.id) || (fromMoved && toMoved)) {
+                return { ...f, waypoints: f.waypoints.map((p) => ({ x: p.x + live.delta.x, y: p.y + live.delta.y })) };
+            }
+            if (fromMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'source', live.delta) };
+            if (toMoved) return { ...f, waypoints: moveEndOrthogonally(f.waypoints, 'target', live.delta) };
+            return f;
+        });
         const elementsById = new Map<string, BpmnElement>();
         for (const el of elements) {
             elementsById.set(el.id, el);

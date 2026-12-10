@@ -1,6 +1,7 @@
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import { SVG_NS } from './renderers/svg.js';
 import { waypointsToPathD } from './renderers/routing.js';
+import { dragBaseRoute, movePointOrthogonally, simplifyRoute } from './renderers/orthogonalEdit.js';
 import type { BpmnPosition } from './types.js';
 import { UpdateFlowWaypointsCommand } from './UpdateFlowWaypointsCommand.js';
 
@@ -159,7 +160,7 @@ export class WaypointDragController {
     }
 
     private paintHandles(): void {
-        const waypoints = this.editor.resolveFlowWaypoints(this.flowId);
+        const waypoints = this.dragBase();
         if (waypoints === null) return;
         if (waypoints.length < 3) return; // no middle waypoints
         const flowG = this.findFlowGroup();
@@ -196,7 +197,7 @@ export class WaypointDragController {
         ev.stopPropagation();
         ev.preventDefault();
 
-        const startingWaypoints = this.editor.resolveFlowWaypoints(this.flowId);
+        const startingWaypoints = this.dragBase();
         if (startingWaypoints === null) return;
         const flowG = this.findFlowGroup();
         if (flowG === null) return;
@@ -224,8 +225,9 @@ export class WaypointDragController {
         if (this.dragState === null) return;
         const world = this.editor.clientToWorld(ev.clientX, ev.clientY);
         if (world === null) return;
-        const next = [...this.dragState.workingWaypoints];
-        next[this.dragState.waypointIndex] = { x: world.x, y: world.y };
+        // The bend's neighbours follow on their segment's axis (a bend goes in beside a pinned end), so every segment
+        // stays horizontal or vertical. Always from the route as it was at pointerdown, so nothing accumulates.
+        const next = movePointOrthogonally(this.dragState.startingWaypoints, this.dragState.waypointIndex, world);
         this.dragState.workingWaypoints = next;
         // Repaint the path's `d` directly -- no state mutation, no
         // change event, no subscriber storm.
@@ -241,7 +243,7 @@ export class WaypointDragController {
     private onPointerUp(_ev: PointerEvent): void {
         const drag = this.dragState;
         if (drag === null) return;
-        const finalWaypoints = drag.workingWaypoints;
+        const finalWaypoints = simplifyRoute(drag.workingWaypoints);
         this.cancelDrag();
         // Dispatch the command through the shared command stack so
         // undo/redo work. The command's apply() runs the editor
@@ -274,6 +276,12 @@ export class WaypointDragController {
      * manually + matches on the `data-flow-id` attribute -- avoids a
      * `CSS.escape` dependency that jsdom doesn't always polyfill.
      */
+    /** The route handles are painted on and a drag starts from: see {@link dragBaseRoute}. */
+    private dragBase(): BpmnPosition[] | null {
+        const route = this.editor.resolveFlowWaypoints(this.flowId);
+        return route === null ? null : dragBaseRoute(route);
+    }
+
     private findFlowGroup(): SVGGElement | null {
         const flowsRoot = this.editor.paintedFlowsElement;
         if (flowsRoot === null) return null;
