@@ -404,7 +404,34 @@
     min-height: 0;
     background: var(--coolms-designer-sidebar-bg);
     border-left: 1px solid var(--coolms-designer-sidebar-border);
-    width: 280px;          /* default; overridden by inline style from JS */
+    width: 400px;          /* default; overridden by inline style from JS */
+}
+
+/* The panel's inner edge: a strip over the border, dragged to resize the panel; it shows on hover, focus and drag. */
+.coolms-designer__sidebar-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    width: 8px;
+    z-index: 2;
+    cursor: col-resize;
+    touch-action: none;
+}
+.coolms-designer__sidebar--left .coolms-designer__sidebar-resize {
+    left: auto;
+    right: -4px;
+}
+.coolms-designer__sidebar-resize:hover,
+.coolms-designer__sidebar--resizing .coolms-designer__sidebar-resize {
+    background: linear-gradient(to right, transparent 3px, var(--coolms-designer-focus) 3px, var(--coolms-designer-focus) 5px, transparent 5px);
+}
+.coolms-designer__sidebar-resize:focus-visible {
+    outline: 2px solid var(--coolms-designer-focus);
+    outline-offset: -2px;
+}
+.coolms-designer__sidebar--resizing {
+    user-select: none;
 }
 
 .coolms-designer__sidebar--left {
@@ -417,23 +444,28 @@
     display: none;
 }
 
+/* A small tab over the panel's outer edge, not a column of its own: the panel's left and right stay even. */
 .coolms-designer__sidebar-toggle {
-    flex: 0 0 auto;
-    width: 24px;
-    height: 100%;
-    border: none;
-    border-right: 1px solid var(--coolms-designer-sidebar-border);
-    background: transparent;
+    position: absolute;
+    top: 8px;
+    left: 4px;
+    z-index: 3;
+    width: 16px;
+    height: 28px;
+    border: 1px solid var(--coolms-designer-sidebar-border);
+    border-radius: var(--coolms-designer-radius);
+    background: var(--coolms-designer-sidebar-bg);
     color: inherit;
     font: inherit;
-    font-size: 16px;
+    font-size: 14px;
+    line-height: 1;
     cursor: pointer;
     padding: 0;
 }
 
-.coolms-designer__sidebar--right .coolms-designer__sidebar-toggle {
-    border-right: none;
-    border-left: 1px solid var(--coolms-designer-sidebar-border);
+.coolms-designer__sidebar--left .coolms-designer__sidebar-toggle {
+    left: auto;
+    right: 4px;
 }
 
 .coolms-designer__sidebar-toggle:hover {
@@ -454,7 +486,10 @@
 .coolms-designer__sidebar-properties {
     flex: 1 1 auto;
     overflow: auto;
-    padding: 8px;
+    /* Even sides: the same padding left and right, and a scrollbar's gutter kept on both edges, so a scrollbar on one
+       side never makes that side narrower than the other. */
+    padding: 8px 12px;
+    scrollbar-gutter: stable both-edges;
 }
 
 /*

@@ -257,6 +257,65 @@ const SCENARIOS: Record<string, ScenarioFn> = {
         // XRef scope).
         bpmnEditor.selection.select({ kind: 'element', id: 'send' });
     },
+
+    /** The properties panel for a user task: its form field and the longest hint the panel draws. */
+    'bpmn-user-task-panel': (host) => {
+        const editor = createEditor(host, {
+            surface: 'bpmn-lite',
+            onSave: () => Promise.resolve(),
+            onDeploy: () => Promise.resolve(),
+        });
+        const bpmnEditor = new BpmnLiteEditor({
+            host: editor.body,
+            commands: editor.commands,
+            svgGroup: editor.canvasGroup,
+        });
+        const xrefs = new XRefs();
+        xrefs.registerLookup('workflow.handlers', [
+            { id: 'document.generate', label: 'document.generate' },
+            { id: 'email.send',        label: 'email.send' },
+            { id: 'identity.otp.send_code', label: 'identity.otp.send_code' },
+        ]);
+        xrefs.registerLookup('workflow.forms', [
+            { id: 'identity.verify_email_otp', label: 'identity.verify_email_otp' },
+            { id: 'request.review',            label: 'request.review' },
+        ]);
+        if (editor.toolbar !== undefined) {
+            new Palette({
+                host: editor.toolbar.paletteHost,
+                editor: bpmnEditor,
+            });
+        }
+        if (editor.sidebar !== undefined) {
+            new BpmnLitePropertyPanel({
+                host: editor.sidebar.propertyHost,
+                editor: bpmnEditor,
+                xrefs,
+            });
+        }
+        const body = JSON.stringify({
+            process: { id: 'process.demo' },
+            elements: [
+                { id: 'start',  type: 'startEvent', label: 'Start' },
+                { id: 'send',   type: 'task', label: 'Review the request',
+                  variant: 'userTask', formKey: 'request.review' },
+                { id: 'end',    type: 'endEvent', label: 'End' },
+                { id: 'f1', type: 'sequenceFlow', source: 'start', target: 'send' },
+                { id: 'f2', type: 'sequenceFlow', source: 'send',  target: 'end'  },
+            ],
+            diagram: {
+                elements: {
+                    start: { bounds: { x:  60, y: 180, width: 36,  height: 36 } },
+                    send:  { bounds: { x: 140, y: 158, width: 140, height: 80 } },
+                    end:   { bounds: { x: 320, y: 180, width: 36,  height: 36 } },
+                },
+                flows: {},
+            },
+        });
+        bpmnEditor.load(bpmnLiteJsonToModel(body));
+        // A user task selected: the panel draws its form field, whose description is the panel's longest hint.
+        bpmnEditor.selection.select({ kind: 'element', id: 'send' });
+    },
 };
 
 declare global {

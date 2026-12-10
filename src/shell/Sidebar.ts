@@ -18,15 +18,25 @@ export interface SidebarOptions {
     /** Initial collapse state. Default false (expanded). */
     readonly collapsed?: boolean;
     /**
-     * Visible width in pixels when expanded. Default 280. Honored via
+     * Visible width in pixels when expanded. Default 400 ({@link SIDEBAR_DEFAULT_WIDTH}). Honored via
      * inline style so the editor's CSS contract doesn't have to know
      * the value at compile time.
      */
     readonly width?: number;
 }
 
+/** The panel's width when nobody chose another. */
+export const SIDEBAR_DEFAULT_WIDTH = 400;
+/** The narrowest the panel is dragged to: every field and hint still fits. */
+export const SIDEBAR_MIN_WIDTH = 280;
+/** The widest the panel is dragged to. */
+export const SIDEBAR_MAX_WIDTH = 720;
+/** How far one arrow key moves the panel's edge. */
+export const SIDEBAR_KEY_STEP = 16;
+
 interface SidebarEvents extends Record<string, unknown> {
     collapse: boolean;
+    width: number;
 }
 
 /**
@@ -68,7 +78,10 @@ export class Sidebar {
     private readonly properties: HTMLElement;
     private readonly emitter = new Emitter<SidebarEvents>();
     private readonly position: 'left' | 'right';
-    private readonly expandedWidth: number;
+    private expandedWidth: number;
+    private readonly resizer: HTMLElement;
+    /** The drag under way: where the pointer and the width started. */
+    private drag: { pointerId: number; startX: number; startWidth: number } | null = null;
     private collapsed: boolean;
     private disposed = false;
 
@@ -78,7 +91,7 @@ export class Sidebar {
         this.t = options.t ?? defaultTranslator;
         const doc = parent.ownerDocument;
         this.position = options.position ?? 'right';
-        this.expandedWidth = Math.max(120, options.width ?? 280);
+        this.expandedWidth = clampWidth(options.width ?? SIDEBAR_DEFAULT_WIDTH);
         // F-8 redesign -- default collapsed. The BPMN-Lite dialog
         // expands on selection.onChange; the property panel has
         // nothing to show without a selection so showing it empty
@@ -90,6 +103,17 @@ export class Sidebar {
             'coolms-designer__sidebar',
             `coolms-designer__sidebar--${this.position}`,
         );
+
+        // The panel's inner edge: dragged, or moved from the keyboard, to resize it.
+        this.resizer = doc.createElement('div');
+        this.resizer.classList.add('coolms-designer__sidebar-resize');
+        this.resizer.setAttribute('role', 'separator');
+        this.resizer.setAttribute('aria-orientation', 'vertical');
+        this.resizer.setAttribute('aria-label', this.t('designer.sidebar.resize'));
+        this.resizer.setAttribute('aria-valuemin', String(SIDEBAR_MIN_WIDTH));
+        this.resizer.setAttribute('aria-valuemax', String(SIDEBAR_MAX_WIDTH));
+        this.resizer.tabIndex = 0;
+        this.host.appendChild(this.resizer);
 
         this.toggle = doc.createElement('button');
         this.toggle.type = 'button';
@@ -111,7 +135,83 @@ export class Sidebar {
 
         this.onToggleClick = () => this.setCollapsed(!this.collapsed);
         this.toggle.addEventListener('click', this.onToggleClick);
+        this.resizer.addEventListener('pointerdown', this.onPointerDown);
+        this.resizer.addEventListener('pointermove', this.onPointerMove);
+        this.resizer.addEventListener('pointerup', this.onPointerUp);
+        this.resizer.addEventListener('pointercancel', this.onPointerUp);
+        this.resizer.addEventListener('keydown', this.onKeyDown);
+        this.resizer.addEventListener('dblclick', this.onReset);
     }
+
+    /** The panel's width when shown, in px. */
+    get width(): number {
+        return this.expandedWidth;
+    }
+
+    /**
+     * Sets the panel's width (the width a person chose, kept by the host), within the limits. Says nothing back: the
+     * host already knows it.
+     */
+    setWidth(width: number): void {
+        if (this.disposed) return;
+        this.expandedWidth = clampWidth(width);
+        this.applyCollapsedState();
+    }
+
+    /** Subscribe to the width a person chose (at the end of a drag, a key, a reset). Returns unsubscribe thunk. */
+    onWidthChange(listener: (width: number) => void): () => void {
+        return this.emitter.on('width', listener);
+    }
+
+    /** A width chosen: applied, and said once it is final. */
+    private choose(width: number, final: boolean): void {
+        const next = clampWidth(width);
+        if (next === this.expandedWidth && !final) return;
+        this.expandedWidth = next;
+        this.applyCollapsedState();
+        if (final) this.emitter.emit('width', next);
+    }
+
+    /** Dragging the inner edge away from the panel's side widens it. */
+    private readonly onPointerDown = (e: PointerEvent): void => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        this.drag = { pointerId: e.pointerId, startX: e.clientX, startWidth: this.expandedWidth };
+        this.resizer.setPointerCapture?.(e.pointerId);
+        this.host.classList.add('coolms-designer__sidebar--resizing');
+    };
+
+    private readonly onPointerMove = (e: PointerEvent): void => {
+        if (this.drag === null || e.pointerId !== this.drag.pointerId) return;
+        const dx = e.clientX - this.drag.startX;
+        this.choose(this.drag.startWidth + (this.position === 'right' ? -dx : dx), false);
+    };
+
+    private readonly onPointerUp = (e: PointerEvent): void => {
+        if (this.drag === null || e.pointerId !== this.drag.pointerId) return;
+        this.drag = null;
+        this.resizer.releasePointerCapture?.(e.pointerId);
+        this.host.classList.remove('coolms-designer__sidebar--resizing');
+        this.choose(this.expandedWidth, true);
+    };
+
+    /** Arrows move the edge (towards the canvas widens the panel), Home and End go to the limits, Enter resets. */
+    private readonly onKeyDown = (e: KeyboardEvent): void => {
+        const wider = this.position === 'right' ? 'ArrowLeft' : 'ArrowRight';
+        const narrower = this.position === 'right' ? 'ArrowRight' : 'ArrowLeft';
+        let next: number | null = null;
+        if (e.key === wider) next = this.expandedWidth + SIDEBAR_KEY_STEP;
+        else if (e.key === narrower) next = this.expandedWidth - SIDEBAR_KEY_STEP;
+        else if (e.key === 'Home') next = SIDEBAR_MIN_WIDTH;
+        else if (e.key === 'End') next = SIDEBAR_MAX_WIDTH;
+        else if (e.key === 'Enter') next = SIDEBAR_DEFAULT_WIDTH;
+        if (next === null) return;
+        e.preventDefault();
+        this.choose(next, true);
+    };
+
+    /** A double-click on the edge gives the panel its default width back. */
+    private readonly onReset = (): void => this.choose(SIDEBAR_DEFAULT_WIDTH, true);
 
     /** The sidebar's root `<aside>` element. */
     get element(): HTMLElement {
@@ -154,6 +254,12 @@ export class Sidebar {
         if (this.disposed) return;
         this.disposed = true;
         this.toggle.removeEventListener('click', this.onToggleClick);
+        this.resizer.removeEventListener('pointerdown', this.onPointerDown);
+        this.resizer.removeEventListener('pointermove', this.onPointerMove);
+        this.resizer.removeEventListener('pointerup', this.onPointerUp);
+        this.resizer.removeEventListener('pointercancel', this.onPointerUp);
+        this.resizer.removeEventListener('keydown', this.onKeyDown);
+        this.resizer.removeEventListener('dblclick', this.onReset);
         this.emitter.dispose();
         this.host.remove();
     }
@@ -163,6 +269,7 @@ export class Sidebar {
         // The width the panel takes in the row when shown; collapsed,
         // CSS does not draw it at all.
         this.host.style.width = `${this.expandedWidth}px`;
+        this.resizer.setAttribute('aria-valuenow', String(this.expandedWidth));
         // Arrow direction toggles based on position + collapse state.
         // right + expanded -> >, right + collapsed -> <
         // left  + expanded -> <, left  + collapsed -> >
@@ -171,4 +278,10 @@ export class Sidebar {
         this.toggle.textContent = this.collapsed ? collapsedArrow : expandedArrow;
         this.toggle.setAttribute('aria-expanded', String(!this.collapsed));
     }
+}
+
+/** A width within the panel's limits, in whole pixels. */
+function clampWidth(width: number): number {
+    if (!Number.isFinite(width)) return SIDEBAR_DEFAULT_WIDTH;
+    return Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width)));
 }
