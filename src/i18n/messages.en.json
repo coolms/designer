@@ -1,6 +1,6 @@
 {
     "designer.bpmn.banner.subtitle": "Drag an element from the palette to begin.",
-    "designer.bpmn.banner.title": "BPMN-Lite editor",
+    "designer.bpmn.banner.title": "A new process",
     "designer.bpmn.boundary.label.description": "Optional human-readable name displayed below the event.",
     "designer.bpmn.boundary.label.label": "Label",
     "designer.bpmn.boundary.label.placeholder": "On timeout",
