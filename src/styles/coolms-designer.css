@@ -304,6 +304,34 @@
 
 .coolms-designer__palette-rail .coolms-designer__palette-button {
     margin-bottom: 0;
+    /* Less height in the rail, so the whole palette fits beside a canvas of an ordinary height. */
+    min-height: 0;
+    padding: 6px;
+    gap: 4px;
+}
+
+/*
+ * Tiles below the rail's edge: a fade over its bottom says there are more, and goes as the end comes into view. It is
+ * drawn only while the rail can scroll (a scroll timeline; without one it stays hidden).
+ */
+.coolms-designer__palette-rail::after {
+    content: '';
+    position: sticky;
+    bottom: 0;
+    display: block;
+    height: 28px;
+    margin-top: -28px;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(transparent, var(--coolms-designer-surface-raised));
+    animation: coolms-designer-rail-more linear both;
+    animation-timeline: scroll(nearest);
+}
+
+@keyframes coolms-designer-rail-more {
+    from { opacity: 1; }
+    90%  { opacity: 1; }
+    to   { opacity: 0; }
 }
 
 /* The switch between tiles with names and icons only, at the rail's top. */
