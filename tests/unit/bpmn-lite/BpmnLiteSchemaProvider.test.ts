@@ -63,7 +63,9 @@ describe('BpmnLiteSchemaProvider', () => {
         expect(keys).toContain('eventBasedGateway');
         expect(keys).toContain('subProcess');
         expect(keys).toContain('callActivity');
-        expect(keys.length).toBe(23);
+        // + the fields a service task that calls a decision table adds = 24.
+        expect(keys).toContain('serviceTask:dmn.evaluate');
+        expect(keys.length).toBe(24);
     });
 
     it('caller overrides replace the default schema for that key', () => {

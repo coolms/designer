@@ -1,6 +1,7 @@
 import type { Command } from '../canvas/CommandStack.js';
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import type { BpmnElement } from './types.js';
+import { isDecisionProperty, readDecisionProperty } from './decisionTask.js';
 
 /**
  * The set of element properties the property panel surfaces
@@ -37,6 +38,10 @@ export type EditableElementPropertyKey =
     | 'variant'
     | 'implementation'
     | 'formKey'
+    // A service task that calls a decision table: the table, and the
+    // variable its answer is saved in (both kept in `inputs` / `outputs`).
+    | 'decisionTable'
+    | 'decisionAnswer'
     // Typed events. `subtype` re-types the event in place (the palette
     // drops a subtype, but the author can pivot without re-creating);
     // the dotted keys address one leaf of a nested definition block.
@@ -135,6 +140,9 @@ export class UpdateElementPropertyCommand implements Command {
         // same leaf the edit replaced. Reading the whole parent block
         // here would make revert() overwrite sibling leaves edited in
         // between.
+        if (isDecisionProperty(key)) {
+            return readDecisionProperty(element, key);
+        }
         const dot = key.indexOf('.');
         if (dot > 0) {
             const parent = (element as unknown as Record<string, unknown>)[
