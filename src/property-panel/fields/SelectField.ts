@@ -55,6 +55,13 @@ export class SelectField implements FieldRenderer<string | null> {
         select.classList.add('coolms-designer__field-input', 'coolms-designer__field-select');
         select.disabled = context.readOnly;
         host.appendChild(select);
+        // The empty lookup's line, shown only while there is nothing to choose.
+        const emptyLine = d.emptyText === undefined ? null : host.ownerDocument.createElement('p');
+        if (emptyLine !== null) {
+            emptyLine.classList.add('coolms-designer__field-empty');
+            emptyLine.textContent = d.emptyText ?? '';
+            host.appendChild(emptyLine);
+        }
 
         let unsubscribeXref: (() => void) | undefined;
 
@@ -75,6 +82,7 @@ export class SelectField implements FieldRenderer<string | null> {
             // Restore selection -- if currentValue isn't present in the new option set,
             // the browser falls back to the first option (the empty one when allowEmpty).
             select.value = currentValue ?? '';
+            if (emptyLine !== null) emptyLine.hidden = options.length > 0;
         };
 
         let currentOptions: ReadonlyArray<OptionLike>;
@@ -113,6 +121,7 @@ export class SelectField implements FieldRenderer<string | null> {
                 select.removeEventListener('change', onChange);
                 unsubscribeXref?.();
                 select.remove();
+                emptyLine?.remove();
             },
         };
     }

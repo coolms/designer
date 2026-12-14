@@ -232,6 +232,20 @@ describe('decision task fields in the property panel', () => {
         panel.dispose();
     });
 
+    it('with no deployed table, the picker says in one line that one must be deployed first', () => {
+        xrefs.registerLookup('workflow.decisions', []);
+        const panel = new BpmnLitePropertyPanel({ host: panelHost, editor, xrefs });
+        editor.selection.select({ kind: 'element', id: 'svc' });
+        choose('implementation', 'dmn.evaluate');
+        const line = panelHost.querySelector('[data-field-key="decisionTable"] .coolms-designer__field-empty') as HTMLElement | null;
+        expect(line?.hidden).toBe(false);
+        expect(line?.textContent).toBe('A decision table must be deployed before a step can call it.');
+
+        xrefs.registerLookup('workflow.decisions', [{ id: 'larkwell.expense_route', label: 'Expense route' }]);
+        expect(line?.hidden).toBe(true);
+        panel.dispose();
+    });
+
     it('an answer name with a space is not taken, and the field shows what the task holds', () => {
         const panel = new BpmnLitePropertyPanel({ host: panelHost, editor, xrefs });
         editor.selection.select({ kind: 'element', id: 'svc' });

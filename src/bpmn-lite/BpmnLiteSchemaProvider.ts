@@ -279,6 +279,7 @@ const decisionTableFields = (t: Translator): FieldDescriptor[] => [
         xrefScope: 'workflow.decisions',
         allowEmpty: true,
         placeholder: t('designer.bpmn.field.decisionTable.placeholder'),
+        emptyText: t('designer.bpmn.field.decisionTable.empty'),
     },
     {
         type: 'text',
