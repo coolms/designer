@@ -560,6 +560,17 @@
     line-height: 1.4;
 }
 
+/* A select's line while it has nothing to choose, under the control, read as the panel's help is. */
+.coolms-designer__field-empty {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: var(--coolms-designer-field-desc-fg);
+    line-height: 1.4;
+}
+.coolms-designer__field-empty[hidden] {
+    display: none;
+}
+
 .coolms-designer__field-input {
     width: 100%;
     padding: 4px 8px;

@@ -37,6 +37,7 @@
     "designer.bpmn.field.decisionAnswer.description": "The name the table's answer is kept under, so the next steps and gateways can read it. Letters, digits and _, starting with a letter.",
     "designer.bpmn.field.decisionAnswer.label": "Save the answer as",
     "designer.bpmn.field.decisionAnswer.placeholder": "route",
+    "designer.bpmn.field.decisionTable.empty": "A decision table must be deployed before a step can call it.",
     "designer.bpmn.field.decisionTable.description": "The decision table this step asks. It reads the process data and gives one answer. Only deployed tables are listed.",
     "designer.bpmn.field.decisionTable.label": "Decision table",
     "designer.bpmn.field.decisionTable.placeholder": "Not set. It will not run.",

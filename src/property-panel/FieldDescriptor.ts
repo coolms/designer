@@ -70,6 +70,8 @@ export interface SelectFieldDescriptor extends FieldDescriptorBase {
      * one of the listed options.
      */
     readonly allowEmpty?: boolean;
+    /** One line shown under the select while it has no options (an empty lookup); none when unset. */
+    readonly emptyText?: string;
 }
 
 export interface ElExpressionFieldDescriptor extends FieldDescriptorBase {
