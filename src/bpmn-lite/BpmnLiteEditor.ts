@@ -4,6 +4,7 @@ import type { Translator } from '../i18n.js';
 import { Emitter } from '../internal/Emitter.js';
 import { AddElementCommand } from './AddElementCommand.js';
 import { BpmnLiteSelection } from './BpmnLiteSelection.js';
+import { isDecisionProperty, withDecisionProperty } from './decisionTask.js';
 import {
     blankEventDefinitionFor,
     defaultDirectionFor,
@@ -917,6 +918,11 @@ export class BpmnLiteEditor {
         key: string,
         value: unknown,
     ): BpmnElement {
+        // The decision table a service task calls and where its answer goes live inside the task's
+        // `inputs` / `outputs` maps, not in slots of their own.
+        if (isDecisionProperty(key)) {
+            return withDecisionProperty(element, key, value);
+        }
         /**
          * Strip-vs-set for the optional top-level slots. The wire
          * shape distinguishes "no field" from "empty string": the

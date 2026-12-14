@@ -25,6 +25,7 @@ import {
     type EditableFlowPropertyKey,
 } from './UpdateFlowPropertyCommand.js';
 import { WaypointDragController } from './WaypointDragController.js';
+import { isDecisionProperty, readDecisionProperty, withDecisionProperty } from './decisionTask.js';
 import type { BpmnElement, BpmnSequenceFlow } from './types.js';
 
 /**
@@ -314,6 +315,13 @@ export class BpmnLitePropertyPanel {
         // The same value again (a committed field committed once more) changes nothing and is no edit.
         const current = target.kind === 'element' ? this.editor.findElement(target.id) : this.editor.findFlow(target.id);
         if (current !== null && sameFieldValue(readFieldValue(current, key), next)) return;
+        // A value the task cannot carry (a variable name with a space) is no edit: the field goes back to
+        // what the task holds, so the author sees it was not taken.
+        if (target.kind === 'element' && current !== null && isDecisionProperty(key)
+            && withDecisionProperty(current as BpmnElement, key, next) === current) {
+            this.rebuild();
+            return;
+        }
         this.inFlightCommandTargetId = target.id;
         try {
             if (target.kind === 'element') {
@@ -347,8 +355,12 @@ export class BpmnLitePropertyPanel {
          * rebuild) but the WRONG call for `variant` (the rest of the
          * field list needs to swap shape). Force a rebuild here for
          * variant changes; other property edits stay echo-guarded.
+         *
+         * `implementation` pivots it too: a task that calls a decision
+         * table gains the table and answer fields, and loses them when
+         * it calls something else.
          */
-        if (key === 'variant') {
+        if (key === 'variant' || key === 'implementation') {
             this.rebuild();
         }
     }
@@ -396,6 +408,9 @@ function readFieldValue(
     values: BpmnElement | BpmnSequenceFlow,
     key: string,
 ): unknown {
+    if (isDecisionProperty(key)) {
+        return 'source' in values ? undefined : readDecisionProperty(values, key);
+    }
     const bag = values as unknown as Record<string, unknown>;
     const dot = key.indexOf('.');
     if (dot <= 0) return bag[key];

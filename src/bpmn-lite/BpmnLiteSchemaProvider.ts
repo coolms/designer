@@ -2,6 +2,7 @@ import type { FieldDescriptor } from '../property-panel/FieldDescriptor.js';
 import { defaultTranslator } from '../i18n.js';
 import type { Translator } from '../i18n.js';
 import type { BpmnElement, BpmnElementKind } from './types.js';
+import { callsDecisionTable, DECISION_TABLE_HANDLER } from './decisionTask.js';
 
 /**
  * The kind discriminator the schema provider dispatches on. Elements
@@ -34,6 +35,8 @@ export type BpmnLiteSchemaKey =
     | 'flow'
     | 'userTask'
     | 'serviceTask'
+    // Added to the service task's fields when the task calls a decision table.
+    | 'serviceTask:dmn.evaluate'
     // Typed-event schemas, keyed `<kind>:<subtype>` -- the same pivot
     // idea as the task variants above, but the discriminator is a real
     // wire field rather than one the serializer synthesises.
@@ -250,7 +253,45 @@ const multiInstanceFields = (t: Translator): FieldDescriptor[] => [
     },
 ];
 
+/** The fields a service task that calls a decision table adds to the service task's own. */
+const DECISION_TABLE_SCHEMA = `serviceTask:${DECISION_TABLE_HANDLER}` as const;
+
+/**
+ * The service task's fields with the decision fields right after the
+ * `implementation` picker, which is what they qualify (at the end when a
+ * custom schema has no such picker).
+ */
+function withDecisionFields(
+    fields: ReadonlyArray<FieldDescriptor>,
+    decision: ReadonlyArray<FieldDescriptor>,
+): ReadonlyArray<FieldDescriptor> {
+    const at = fields.findIndex((field) => field.key === 'implementation');
+    if (at < 0) return [...fields, ...decision];
+    return [...fields.slice(0, at + 1), ...decision, ...fields.slice(at + 1)];
+}
+
+const decisionTableFields = (t: Translator): FieldDescriptor[] => [
+    {
+        type: 'select',
+        key: 'decisionTable',
+        label: t('designer.bpmn.field.decisionTable.label'),
+        description: t('designer.bpmn.field.decisionTable.description'),
+        xrefScope: 'workflow.decisions',
+        allowEmpty: true,
+        placeholder: t('designer.bpmn.field.decisionTable.placeholder'),
+    },
+    {
+        type: 'text',
+        key: 'decisionAnswer',
+        label: t('designer.bpmn.field.decisionAnswer.label'),
+        description: t('designer.bpmn.field.decisionAnswer.description'),
+        placeholder: t('designer.bpmn.field.decisionAnswer.placeholder'),
+        maxLength: 80,
+    },
+];
+
 const defaultSchemas = (t: Translator): Record<BpmnLiteSchemaKey, FieldDescriptor[]> => ({
+    [DECISION_TABLE_SCHEMA]: decisionTableFields(t),
     startEvent: [
         {
             type: 'text',
@@ -770,6 +811,9 @@ export class BpmnLiteSchemaProvider {
         element: BpmnElement,
     ): ReadonlyArray<FieldDescriptor> {
         if (element.type === 'task' && typeof element.variant === 'string') {
+            if (element.variant === 'serviceTask' && callsDecisionTable(element)) {
+                return withDecisionFields(this.getSchema('serviceTask'), this.getSchema(DECISION_TABLE_SCHEMA));
+            }
             if (element.variant === 'userTask' || element.variant === 'serviceTask') {
                 return this.getSchema(element.variant);
             }
