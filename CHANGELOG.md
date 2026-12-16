@@ -18,8 +18,8 @@ describes.
 
 ### Changed
 
-- **Breaking: requires Node 22.12, 24 or 26.** `engines.node` moves from
-  `>=20` to `^22.12.0 || ^24.0.0 || ^26.0.0`: exactly the Node lines CI runs,
+- **Breaking: requires Node 22.13, 24 or 26.** `engines.node` moves from
+  `>=20` to `^22.13.0 || ^24.0.0 || ^26.0.0`: exactly the Node lines CI runs,
   each from the highest floor any package in the lockfile declares. Node 20 is
   past its end of life; the odd lines and Node 27 and later are not declared
   until CI runs them, and CI checks the range against its matrix and the
