@@ -58,7 +58,7 @@
         "esbuild": "^0.28.0",
         "jsdom": "^25.0.1",
         "typescript": "^5.7.2",
-        "vite": "8.3.4",
+        "vite": "8.3.7",
         "vitest": "^5.0.5"
     },
     "engines": {
@@ -84,5 +84,8 @@
     },
     "publishConfig": {
         "access": "public"
+    },
+    "overrides": {
+        "vite": { "postcss": "8.5.34" }
     }
 }
