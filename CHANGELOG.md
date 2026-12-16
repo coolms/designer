@@ -10,6 +10,8 @@ describes.
 
 ## Unreleased
 
+- **`engines.node` starts at 22.13 on the 22 line**, the lowest release its build and test tools run on.
+
 - The decision table can be shown read only (`DmnTableEditorOptions.readOnly`): every field keeps its value and takes no input, the name and the hit policy look like fields that take none, and no add or remove button is drawn.
 - `@coolms/designer/global` has types: `dist/global.d.ts` declares `window.CoolmsDesigner`, which the `<script>`-tag build sets, as the module entry's exports. Before, the export named no types.
 - `sideEffects` names the two files that have any: the `<script>`-tag build (it sets the global) and the stylesheet. The module entry does nothing on import, so a bundler may drop what it does not use.
@@ -18,8 +20,8 @@ describes.
 
 ### Changed
 
-- **Breaking: requires Node 22.13, 24 or 26.** `engines.node` moves from
-  `>=20` to `^22.13.0 || ^24.0.0 || ^26.0.0`: exactly the Node lines CI runs,
+- **Breaking: requires Node 22.12, 24 or 26.** `engines.node` moves from
+  `>=20` to `^22.12.0 || ^24.0.0 || ^26.0.0`: exactly the Node lines CI runs,
   each from the highest floor any package in the lockfile declares. Node 20 is
   past its end of life; the odd lines and Node 27 and later are not declared
   until CI runs them, and CI checks the range against its matrix and the
