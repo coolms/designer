@@ -56,7 +56,7 @@
         "@types/node": "^22.10.0",
         "@vitest/coverage-v8": "^5.0.5",
         "esbuild": "^0.28.0",
-        "jsdom": "^25.0.1",
+        "jsdom": "27.4.0",
         "typescript": "^5.7.2",
         "vite": "8.3.7",
         "vitest": "^5.0.5"
@@ -86,7 +86,9 @@
         "access": "public"
     },
     "overrides": {
-        "vite": { "postcss": "8.5.34" },
-    "@rolldown/pluginutils": "1.0.1"
+        "vite": {
+            "postcss": "8.5.34"
+        },
+        "@rolldown/pluginutils": "1.0.1"
     }
 }
