@@ -6,7 +6,7 @@ Framework-agnostic, vanilla TypeScript visual designer for BPMN-Lite processes, 
 
 ## Why this exists
 
-It was written from scratch rather than assembled from general-purpose modelers, for three reasons:
+It was written as one package rather than assembled from general-purpose modelers, for three reasons:
 
 - **Palette scope.** A full BPMN 2.0 palette offers elements that an execution engine implementing a deliberate subset cannot run. An editor that can draw what the engine will reject teaches the wrong thing at authoring time.
 - **Two models to keep in step.** Driving a general-purpose modeler means maintaining a moddle XML model alongside whatever JSON the engine actually consumes, and keeping the two honest with each other.
@@ -155,7 +155,7 @@ npm run build          # full build (ESM + IIFE + types + CSS)
 npm run test:visual    # Playwright visual regression (builds the fixture bundle first)
 ```
 
-The visual-regression harness is scaffolded but has **no committed goldens yet**: the first run writes them under `tests/visual/__snapshots__/`, and they are platform-specific, so it is a local tool rather than a CI gate for now. `npm run test:visual:update` refreshes them; review the image diff before committing any.
+The visual-regression tests have **no committed reference images**: the first run writes them under `tests/visual/__snapshots__/`, and they are platform-specific, so these tests run locally and not in CI. `npm run test:visual:update` refreshes them; review the image diff before committing any.
 
 ## License
 
