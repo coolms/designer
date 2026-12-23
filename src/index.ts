@@ -24,6 +24,8 @@
 
 export { createEditor } from './shell/Editor.js';
 export type { Editor, EditorOptions, EditorSurface, SurfaceChangeEvent } from './shell/Editor.js';
+/** What `Editor.commands.savePoint()` answers and `markSaved()` takes: the state a save sent. */
+export type { SavePoint } from './canvas/CommandStack.js';
 
 /**
  * Read-only rendering. `createEditor` builds the shell and stops there, so
