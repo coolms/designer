@@ -45,9 +45,11 @@ export interface DmnTableEditorOptions {
 export class DmnTableEditor {
     private readonly model: DmnTableModel;
     private readonly view: DmnTableView;
+    private readonly commands: CommandStack;
     private disposed = false;
 
     constructor(options: DmnTableEditorOptions) {
+        this.commands = options.commands;
         this.model = new DmnTableModel(options.initialModel);
         this.view = new DmnTableView(options.host, this.model, options.commands, options.t, options.readOnly ?? false);
     }
@@ -57,8 +59,9 @@ export class DmnTableEditor {
         return this.model.state;
     }
 
-    /** Replace the model wholesale (load from file). Clears command-stack history at the caller's discretion (the editor doesn't touch the stack). */
+    /** Shows another table in place of this one, and starts the undo history anew: it was about the old one. */
     load(model: DecisionTableModel): void {
+        this.commands.clear();
         this.model.load(model);
     }
 
@@ -76,10 +79,10 @@ export class DmnTableEditor {
     /**
      * Convenience: parse a DMN 1.3 XML body + load it as the current
      * model. Equivalent to `this.load(readDmnXml(xml))`. Throws
-     * {@link DmnXmlParseError} on malformed input.
+     * {@link DmnXmlParseError} on malformed input; the table shown and its history then stay as they are.
      */
     fromXml(xml: string): void {
-        this.model.load(readDmnXml(xml));
+        this.load(readDmnXml(xml));
     }
 
     /** Subscribe to model changes. Useful for auto-save / dirty indicators. */
