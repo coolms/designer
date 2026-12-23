@@ -21,6 +21,16 @@ export interface Command {
     readonly label: string;
 }
 
+/** One state of the work, taken when a save reads it and named again when the save is answered. */
+export interface SavePoint {
+    /** The command on top of the undo stack then, null for an empty one. */
+    readonly top: Command | null;
+    /** How many commands had fallen off the history then: with more gone since, the empty stack is another state. */
+    readonly dropped: number;
+    /** Which model was open then. */
+    readonly model: number;
+}
+
 interface CommandStackEvents extends Record<string, unknown> {
     /** Fired after every execute/undo/redo/clear. Carries no payload -- subscribers read state via the getters. */
     change: void;
@@ -49,14 +59,29 @@ export class CommandStack {
      * it was on).
      */
     private savedTop: Command | null | 'gone' = null;
+    private dropped = 0;
+    private model = 0;
 
     constructor(options: { limit?: number } = {}) {
         this.limit = Math.max(1, options.limit ?? 100);
     }
 
-    /** Marks the present state as saved: {@link atSavedPoint} holds until a command, an undo or a redo moves off it. */
-    markSaved(): void {
-        this.savedTop = this.undoStack[this.undoStack.length - 1] ?? null;
+    /** The present state, for {@link markSaved} once the save that sends it is answered. */
+    savePoint(): SavePoint {
+        return { top: this.undoStack[this.undoStack.length - 1] ?? null, dropped: this.dropped, model: this.model };
+    }
+
+    /**
+     * Marks a state as saved, the present one when none is named: {@link atSavedPoint} holds in that state alone. A save
+     * takes its {@link savePoint} when it reads the work and names it here when it is answered, so what was changed in
+     * between stays unsaved. A state of a model that is no longer open is not marked.
+     */
+    markSaved(at: SavePoint = this.savePoint()): void {
+        if (at.model !== this.model) return;
+        const reachable = at.top === null
+            ? at.dropped === this.dropped
+            : this.undoStack.includes(at.top) || this.redoStack.includes(at.top);
+        this.savedTop = reachable ? at.top : 'gone';
         this.emitter.emit('change', undefined);
     }
 
@@ -80,6 +105,7 @@ export class CommandStack {
         this.undoStack.push(command);
         if (this.undoStack.length > this.limit) {
             const dropped = this.undoStack.shift();
+            this.dropped++;
             // The saved state was that command's, or the empty stack before it: undo can no longer get back to it.
             if (dropped === this.savedTop || this.savedTop === null) this.savedTop = 'gone';
         }
@@ -120,6 +146,8 @@ export class CommandStack {
         this.redoStack = [];
         // A fresh model is as it was loaded: the saved state.
         this.savedTop = null;
+        this.dropped = 0;
+        this.model++;
         if (had) {
             this.emitter.emit('change', undefined);
         }

@@ -14,7 +14,7 @@
  */
 
 export { Canvas, type CanvasOptions } from './Canvas.js';
-export { CommandStack, type Command } from './CommandStack.js';
+export { CommandStack, type Command, type SavePoint } from './CommandStack.js';
 export { PointerInput } from './PointerInput.js';
 export type {
     PointerDownEvent,
