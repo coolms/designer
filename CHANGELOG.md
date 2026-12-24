@@ -14,6 +14,11 @@ describes.
   state a save reads, and `markSaved(point)` marks that one. A change made in between stays unsaved; undoing it comes
   back to the saved state. Without a point `markSaved()` marks the present state, as before.
 
+- **Loading a process diagram or a decision table starts the undo history anew**, as the state machine and the
+  requirements diagram already did: `BpmnLiteEditor.load()`, `DmnTableEditor.load()` and `fromXml()` clear the command
+  stack. Before, undo and redo after a load put parts of the earlier model into the new one. A decision table that
+  cannot be read leaves the table shown and its history as they are.
+
 - **`engines.node` starts at 22.13 on the 22 line**, the lowest release its build and test tools run on.
 
 - The decision table can be shown read only (`DmnTableEditorOptions.readOnly`): every field keeps its value and takes no input, the name and the hit policy look like fields that take none, and no add or remove button is drawn.

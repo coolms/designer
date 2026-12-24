@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandStack } from '../../../../src/canvas/CommandStack.js';
 import { DmnTableEditor } from '../../../../src/dmn/table/DmnTableEditor.js';
-import { emptyDecisionTable } from '../../../../src/dmn/table/types.js';
+import { emptyDecisionTable, type DecisionTableModel } from '../../../../src/dmn/table/types.js';
+import { writeDmnXml } from '../../../../src/dmn/table/xml.js';
 
 describe('DmnTableEditor — integration', () => {
     let host: HTMLDivElement;
@@ -258,6 +259,33 @@ describe('DmnTableEditor — integration', () => {
             expect(e.state.name).toBe('risk.score');
             expect(input('.coolms-designer__dmn-table-input-name').value).toBe('age');
             expect(e.state.rules[0]?.inputEntries[0]).toBe('>= 18');
+        });
+
+        it.each([
+            ['load()', (e: DmnTableEditor, next: DecisionTableModel) => e.load(next)],
+            ['fromXml()', (e: DmnTableEditor, next: DecisionTableModel) => e.fromXml(writeDmnXml(next))],
+        ])('%s starts the undo history anew: nothing of the earlier table comes back into the new one', (_, load) => {
+            const e = make();
+            fireChange(input('.coolms-designer__dmn-table-header-field input'), 'before');
+            button('+ rule').click();
+            commands.undo();
+            expect([commands.canUndo, commands.canRedo]).toEqual([true, true]);
+
+            load(e, emptyDecisionTable('Next'));
+            const loaded = e.state;
+            expect(loaded.name).toBe('Next');
+            expect([commands.canUndo, commands.canRedo]).toEqual([false, false]);
+            commands.undo();
+            commands.redo();
+            expect(e.state).toEqual(loaded);
+        });
+
+        it('a table that cannot be read leaves the one shown and its history as they are', () => {
+            const e = make();
+            fireChange(input('.coolms-designer__dmn-table-header-field input'), 'kept');
+            expect(() => e.fromXml('<not-dmn/>')).toThrow();
+            expect(e.state.name).toBe('kept');
+            expect(commands.canUndo).toBe(true);
         });
 
         it('onChange fires on every model mutation', () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { CommandStack } from '../../../src/canvas/CommandStack.js';
+import { AddElementCommand } from '../../../src/bpmn-lite/AddElementCommand.js';
 import {
     BpmnLiteEditor,
     ElementRendererRegistry,
@@ -155,6 +156,34 @@ describe('BpmnLiteEditor', () => {
 
             expect(captured).toHaveLength(1);
             expect(captured[0]?.processId).toBe('process.first');
+        });
+
+        it('load() starts the undo history anew: nothing of the earlier diagram comes back into the new one', () => {
+            const editor = new BpmnLiteEditor({ host, commands, svgGroup });
+            commands.execute(new AddElementCommand(editor, task('before')));
+            commands.execute(new AddElementCommand(editor, task('undone')));
+            commands.undo();
+            expect([commands.canUndo, commands.canRedo]).toEqual([true, true]);
+
+            const next: BpmnLiteModel = { processId: 'process.next', elements: [task('now')], flows: [] };
+            editor.load(next);
+            expect([commands.canUndo, commands.canRedo]).toEqual([false, false]);
+            commands.undo();
+            commands.redo();
+            expect(editor.state).toEqual(next);
+
+            commands.execute(new AddElementCommand(editor, task('later')));
+            commands.undo();
+            expect(editor.state).toEqual(next);
+            editor.dispose();
+        });
+
+        it('load() after dispose leaves the history of others alone', () => {
+            const editor = new BpmnLiteEditor({ host, commands, svgGroup });
+            commands.execute(new AddElementCommand(editor, task('a')));
+            editor.dispose();
+            editor.load(emptyBpmnLiteModel('process.after-dispose'));
+            expect(commands.canUndo).toBe(true);
         });
 
         it('load() after dispose is a no-op (no throw, no event)', () => {

@@ -164,8 +164,10 @@ export class BpmnLiteEditor {
         return this.state_;
     }
 
+    /** Shows another model in place of this one, and starts the undo history anew: it was about the old one. */
     load(model: BpmnLiteModel): void {
         if (this.disposed) return;
+        this.commands.clear();
         this.state_ = model;
         // Fresh model = stale selection. Clear before repaint so the
         // selection-highlight pass doesn't try to mark a now-missing
