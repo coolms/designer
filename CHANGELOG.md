@@ -10,6 +10,10 @@ describes.
 
 ## Unreleased
 
+- **A step shows the name a process file gives it**: `bpmnLiteWireToModel` reads an element's `name` as its label where the
+  file has no `label`, as it already did for the arrows. A process written by hand or by a program was drawn with empty
+  boxes. The model is written back with `label` alone, so a renamed step keeps no old name beside the new one.
+
 - **A save marks the state it sent, not the one on the screen when it is answered**: `CommandStack.savePoint()` names the
   state a save reads, and `markSaved(point)` marks that one. A change made in between stays unsaved; undoing it comes
   back to the saved state. Without a point `markSaved()` marks the present state, as before.

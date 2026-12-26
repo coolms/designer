@@ -504,8 +504,13 @@ function readElement(
     variantOverride: string | null = null,
 ): { element: BpmnElement; defaultFlow: string | null } {
     const id = item['id'] as string;
+    // The step's name: `label`, and where that is missing or blank, the `name` a body written by hand or by a program
+    // carries. The engine reads the two in the same order.
+    const own = typeof item['label'] === 'string' ? item['label'] : undefined;
     const label =
-        typeof item['label'] === 'string' ? item['label'] : undefined;
+        (own ?? '').trim() === '' && typeof item['name'] === 'string' && item['name'].trim() !== ''
+            ? item['name']
+            : own;
     /**
      * Promote `variant`, `implementation` and `formKey` to
      * top-level slots on {@link BpmnElement}. The engine's BPMN-Lite
@@ -674,6 +679,8 @@ function readElement(
         'id',
         'type',
         'label',
+        // Read as the label above and written as it: kept here too, a renamed step would carry its old name beside the new.
+        ...(typeof item['name'] === 'string' ? ['name'] : []),
         'in',
         'out',
         'default',
