@@ -57,7 +57,7 @@ export interface MapFields {
  * question is optional: without an answer a file or a folder is a plain text field, and a map's fields are typed.
  */
 export interface ActionHost {
-    /** Lets the person choose a file or a folder; null when they chose none. */
+    /** Lets the person choose a file or a folder; null when they chose none. A folder may also be typed. */
     choose?(setting: ActionSetting, current: string): Promise<ChosenValue | null>;
     /** The words for a value that is already kept; null when it is not found. */
     describe?(setting: ActionSetting, value: string): Promise<string | null>;

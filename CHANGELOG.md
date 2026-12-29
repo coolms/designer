@@ -16,8 +16,8 @@ describes.
   map of fields. The values are kept in the task's `inputs`, and each result may be saved as a process variable. A value may
   also be a process variable or an expression; an expression is shown as it is written and never rewritten. A value that
   the way chosen for it cannot show is taken out of the task, and undo brings it back. For a file, a folder and the fields of
-  a map the panel asks its host (`actionHost`); without an answer they are typed. A task whose action declares nothing is
-  drawn and saved as before.
+  a map the panel asks its host (`actionHost`); without an answer they are typed. A folder can always be typed, so its path
+  may hold a process value. A task whose action declares nothing is drawn and saved as before.
 
 - **A step shows the name a process file gives it**: `bpmnLiteWireToModel` reads an element's `name` as its label where the
   file has no `label`, as it already did for the arrows. A process written by hand or by a program was drawn with empty

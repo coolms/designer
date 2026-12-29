@@ -192,8 +192,9 @@ class OneValueEditor implements ValueEditor {
         } else {
             const text = value.mode === 'text' ? value.text : '';
             if (this.setting.kind === 'choice') this.choice(text);
-            else if (this.isChosenThroughHost()) this.chosen(text);
-            else this.input(text, null, (next) => this.write({ mode: 'text', text: next }));
+            else if (!this.isChosenThroughHost()) this.input(text, null, (next) => this.write({ mode: 'text', text: next }));
+            else if (this.setting.kind === 'folder') this.folder(text);
+            else this.chosen(text);
         }
     }
 
@@ -227,6 +228,12 @@ class OneValueEditor implements ValueEditor {
         this.slot.append(select);
     }
 
+    /** A folder is kept by its path, so it can be typed too, also with a process value in it that no folder bears yet. */
+    private folder(path: string): void {
+        const input = this.input(path, null, (next) => this.write({ mode: 'text', text: next }));
+        this.slot.append(this.chooser(() => input.value));
+    }
+
     /** The words for what was chosen, a button that asks the host for another, and one that takes it away. */
     private chosen(value: string): void {
         const { t, host } = this.services;
@@ -235,17 +242,7 @@ class OneValueEditor implements ValueEditor {
         shown.classList.add('coolms-designer__setting-chosen');
         const words = this.words.get(value);
         shown.textContent = value === '' ? t('designer.bpmn.action.nothing') : (words ?? value);
-        const choose = button(doc, t('designer.bpmn.action.choose'), this.disabled);
-        choose.setAttribute('aria-label', t('designer.bpmn.action.chooseFor', { setting: this.name }));
-        choose.addEventListener('click', () => {
-            void host.choose?.(this.setting, value).then((next) => {
-                if (next === null || this.destroyed || !choose.isConnected) return;
-                this.words.set(next.value, next.label);
-                this.write({ mode: 'text', text: next.value });
-                this.draw();
-            }, () => undefined);
-        });
-        this.slot.append(shown, choose);
+        this.slot.append(shown, this.chooser(() => value));
         if (value === '') return;
         const clear = button(doc, t('designer.bpmn.action.clear'), this.disabled);
         clear.setAttribute('aria-label', t('designer.bpmn.action.clearFor', { setting: this.name }));
@@ -259,6 +256,21 @@ class OneValueEditor implements ValueEditor {
             if (!shown.isConnected) return;
             shown.textContent = found ?? t('designer.bpmn.action.notFound', { value });
         }, () => undefined);
+    }
+
+    private chooser(current: () => string): HTMLButtonElement {
+        const { t, host } = this.services;
+        const choose = button(this.slot.ownerDocument, t('designer.bpmn.action.choose'), this.disabled);
+        choose.setAttribute('aria-label', t('designer.bpmn.action.chooseFor', { setting: this.name }));
+        choose.addEventListener('click', () => {
+            void host.choose?.(this.setting, current()).then((next) => {
+                if (next === null || this.destroyed || !choose.isConnected) return;
+                this.words.set(next.value, next.label);
+                this.write({ mode: 'text', text: next.value });
+                this.draw();
+            }, () => undefined);
+        });
+        return choose;
     }
 }
 

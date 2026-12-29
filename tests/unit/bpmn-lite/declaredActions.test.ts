@@ -318,6 +318,26 @@ describe('what the form asks its host', () => {
         expect(part('.coolms-designer__setting-chosen', field('form')).textContent).toBe('Reminder.tpl');
     });
 
+    it('takes a folder that is chosen or typed, also with a process value in its path', async () => {
+        const choose = vi.fn((_: unknown, current: string) => Promise.resolve({ value: `${current}/north`, label: 'north' }));
+        const describe = vi.fn(() => Promise.resolve(null));
+        open({ choose, describe });
+        const typed = (): HTMLInputElement => part('.coolms-designer__setting-value input', field('shelf'));
+        give(typed(), '/shelves');
+        part<HTMLButtonElement>('button', field('shelf')).click();
+        await settled();
+        expect(choose).toHaveBeenCalledWith(LETTER.settings[3], '/shelves');
+        expect(inputs()).toEqual({ shelf: "'/shelves/north'" });
+        expect(typed().value).toBe('/shelves/north');
+        give(typed(), '/shelves/{var:customer}');
+        expect(inputs()).toEqual({ shelf: "'/shelves/{var:customer}'" });
+        give(typed(), '{var:folder}');
+        expect(inputs()).toEqual({ shelf: "'{var:folder}'" });
+        give(typed(), '');
+        expect(inputs()).toBeUndefined();
+        expect(describe).not.toHaveBeenCalled();
+    });
+
     it('changes nothing when the person chose none, and takes a value away on demand', async () => {
         edit(step({ extras: { inputs: { form: "'7'" } } }));
         open({ choose: () => Promise.resolve(null), describe: () => Promise.resolve(null) });
