@@ -25,6 +25,10 @@ import {
     type EditableFlowPropertyKey,
 } from './UpdateFlowPropertyCommand.js';
 import { WaypointDragController } from './WaypointDragController.js';
+import { ActionSettingField } from './ActionSettingField.js';
+import { isActionProperty, readActionProperty, withActionProperty } from './actionStep.js';
+import { DeclaredActions } from './declaredActions.js';
+import type { ActionHost } from './declaredActions.js';
 import { isDecisionProperty, readDecisionProperty, withDecisionProperty } from './decisionTask.js';
 import type { BpmnElement, BpmnSequenceFlow } from './types.js';
 
@@ -71,6 +75,10 @@ export interface BpmnLitePropertyPanelOptions {
      * and handler-key autocompletes are the fields that consult it.
      */
     readonly xrefs?: XRefs;
+    /** The declared actions; a service task that runs one gets the fields it declares. */
+    readonly actions?: DeclaredActions;
+    /** Answers what the form of a declared action asks: a file, a folder, the fields of a map. */
+    readonly actionHost?: ActionHost;
 }
 
 interface MountedField {
@@ -132,6 +140,8 @@ export class BpmnLitePropertyPanel {
     private waypointController: WaypointDragController | null = null;
     private readonly offSelection: () => void;
     private readonly offEditor: () => void;
+    private readonly actions: DeclaredActions;
+    private readonly offActions: () => void;
     /**
      * Echo guard -- when the panel itself dispatches a property
      * command, the resulting `change` event would otherwise prompt
@@ -157,9 +167,18 @@ export class BpmnLitePropertyPanel {
         this.registry = options.registry ?? this.defaultRegistry();
         this.xrefs = options.xrefs ?? new XRefs();
         this.readOnly = options.readOnly ?? false;
+        this.actions = options.actions ?? new DeclaredActions();
+        if (this.registry.get('action-setting') === undefined) {
+            this.registry.register(new ActionSettingField({
+                t: options.t ?? this.editor.t,
+                host: options.actionHost ?? {},
+                valueOf: (setting) => this.settingOfSelected(setting),
+            }));
+        }
 
         this.offSelection = this.editor.selection.onChange(() => this.rebuild());
         this.offEditor = this.editor.onChange(() => this.onEditorChange());
+        this.offActions = this.actions.onChange(() => this.rebuild());
 
         this.rebuild();
     }
@@ -183,6 +202,7 @@ export class BpmnLitePropertyPanel {
         this.disposed = true;
         this.offSelection();
         this.offEditor();
+        this.offActions();
         this.tearDown();
     }
 
@@ -238,7 +258,13 @@ export class BpmnLitePropertyPanel {
          * to the variant schema instead of the plain task schema.
          * Other kinds fall through to their kind schema.
          */
-        return this.schemas.getSchemaForElement(element);
+        return this.schemas.getSchemaForElement(element, this.actions.find(element.implementation));
+    }
+
+    private settingOfSelected(setting: string): unknown {
+        const target = this.editor.selection.target;
+        const element = target?.kind === 'element' ? this.editor.findElement(target.id) : null;
+        return element === null ? undefined : readActionProperty(element, `input:${setting}`);
     }
 
     private lookupValues(
@@ -317,8 +343,7 @@ export class BpmnLitePropertyPanel {
         if (current !== null && sameFieldValue(readFieldValue(current, key), next)) return;
         // A value the task cannot carry (a variable name with a space) is no edit: the field goes back to
         // what the task holds, so the author sees it was not taken.
-        if (target.kind === 'element' && current !== null && isDecisionProperty(key)
-            && withDecisionProperty(current as BpmnElement, key, next) === current) {
+        if (target.kind === 'element' && current !== null && isRefused(current as BpmnElement, key, next)) {
             this.rebuild();
             return;
         }
@@ -362,6 +387,9 @@ export class BpmnLitePropertyPanel {
          */
         if (key === 'variant' || key === 'implementation') {
             this.rebuild();
+        } else if (isActionProperty(key)) {
+            // One setting may decide what another offers: the fields of a map follow the file chosen.
+            this.refreshFields(key);
         }
     }
 
@@ -383,9 +411,17 @@ export class BpmnLitePropertyPanel {
         // multi-panel future may still want the refresh; the
         // single-panel model lets us skip it entirely.
         if (this.inFlightCommandTargetId === target.id) return;
+        this.refreshFields();
+    }
+
+    private refreshFields(except?: string): void {
+        const target = this.editor.selection.target;
+        const values = target === null ? null : this.lookupValues(target);
+        if (values === null) return;
         for (const field of this.mountedFields) {
-            const v = readFieldValue(values, field.descriptor.key);
-            field.instance.setValue(v);
+            if (field.descriptor.key !== except) {
+                field.instance.setValue(readFieldValue(values, field.descriptor.key));
+            }
         }
     }
 }
@@ -411,12 +447,21 @@ function readFieldValue(
     if (isDecisionProperty(key)) {
         return 'source' in values ? undefined : readDecisionProperty(values, key);
     }
+    if (isActionProperty(key)) {
+        return 'source' in values ? undefined : readActionProperty(values, key);
+    }
     const bag = values as unknown as Record<string, unknown>;
     const dot = key.indexOf('.');
     if (dot <= 0) return bag[key];
     const parent = bag[key.slice(0, dot)];
     if (typeof parent !== 'object' || parent === null) return undefined;
     return (parent as Record<string, unknown>)[key.slice(dot + 1)];
+}
+
+/** Whether the task cannot carry the value: setting it would leave the task as it is. */
+function isRefused(element: BpmnElement, key: string, next: unknown): boolean {
+    if (isDecisionProperty(key)) return withDecisionProperty(element, key, next) === element;
+    return isActionProperty(key) && withActionProperty(element, key, next) === element;
 }
 
 /** Whether a field's value equals the model's: an empty text and an absent value are the same. */

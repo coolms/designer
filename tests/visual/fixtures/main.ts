@@ -29,6 +29,7 @@ import type { DecisionTableModel } from '../../../src/dmn/table/index.js';
 import {
     BpmnLiteEditor,
     BpmnLitePropertyPanel,
+    DeclaredActions,
     Palette,
     bpmnLiteJsonToModel,
 } from '../../../src/bpmn-lite/index.js';
@@ -256,6 +257,49 @@ const SCENARIOS: Record<string, ScenarioFn> = {
         // + implementation autocomplete sourced from the populated
         // XRef scope).
         bpmnEditor.selection.select({ kind: 'element', id: 'send' });
+    },
+
+    /** A step that runs a declared action: its tile under its group, and each kind of field, the required one empty. */
+    'bpmn-declared-action': (host) => {
+        const editor = createEditor(host, { surface: 'bpmn-lite', paletteRail: true, onSave: () => Promise.resolve() });
+        const bpmnEditor = new BpmnLiteEditor({
+            host: editor.body,
+            commands: editor.commands,
+            svgGroup: editor.canvasGroup,
+        });
+        const actions = new DeclaredActions([{
+            key: 'letter:write',
+            label: 'Write a letter',
+            group: 'Letters',
+            settings: [
+                { name: 'paper', label: 'Paper', kind: 'file', required: true },
+                { name: 'values', label: 'Values', kind: 'map', help: 'What the letter says.' },
+                { name: 'kind', label: 'Kind', kind: 'choice', options: [{ value: 'short', label: 'Short' }] },
+                { name: 'tray', label: 'Tray', kind: 'folder' },
+                { name: 'title', label: 'Title', kind: 'text' },
+            ],
+            outputs: [{ name: 'letterId', label: 'Letter' }],
+        }]);
+        const paletteHost = editor.paletteRail?.host ?? editor.toolbar?.paletteHost;
+        if (paletteHost !== undefined) new Palette({ host: paletteHost, editor: bpmnEditor, actions });
+        if (editor.sidebar !== undefined) {
+            new BpmnLitePropertyPanel({
+                host: editor.sidebar.propertyHost,
+                editor: bpmnEditor,
+                actions,
+                actionHost: { choose: () => Promise.resolve(null) },
+            });
+        }
+        bpmnEditor.load(bpmnLiteJsonToModel(JSON.stringify({
+            process: { id: 'process.demo' },
+            elements: [{
+                id: 'write', type: 'task', label: 'Write a letter', variant: 'serviceTask', implementation: 'letter:write',
+                inputs: { values: "{'name': variables[\"customer\"] ?? null}", title: "'Welcome'" },
+                outputs: { 'vars.letter': 'result["letterId"]' },
+            }],
+            diagram: { elements: { write: { bounds: { x: 140, y: 158, width: 140, height: 80 } } }, flows: {} },
+        })));
+        bpmnEditor.selection.select({ kind: 'element', id: 'write' });
     },
 
     /** The properties panel for a user task: its form field and the longest hint the panel draws. */

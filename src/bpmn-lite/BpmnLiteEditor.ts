@@ -4,6 +4,7 @@ import type { Translator } from '../i18n.js';
 import { Emitter } from '../internal/Emitter.js';
 import { AddElementCommand } from './AddElementCommand.js';
 import { BpmnLiteSelection } from './BpmnLiteSelection.js';
+import { isActionProperty, withActionProperty } from './actionStep.js';
 import { isDecisionProperty, withDecisionProperty } from './decisionTask.js';
 import {
     blankEventDefinitionFor,
@@ -280,6 +281,8 @@ export class BpmnLiteEditor {
          * {@link PaletteItem.variant}.
          */
         variant?: string,
+        /** The declared action the task runs, and its name as the task's label. */
+        action?: { readonly key: string; readonly label: string },
     ): BpmnElement | null {
         if (this.disposed) return null;
         const svg = this.svgGroup.ownerSVGElement;
@@ -351,6 +354,7 @@ export class BpmnLiteEditor {
                 ? { subtype, ...blankEventDefinitionFor(subtype) }
                 : {}),
             ...(variant !== undefined ? { variant } : {}),
+            ...(action !== undefined ? { label: action.label, implementation: action.key } : {}),
             // Conditional spread of a NARROWED local, not the call
             // result -- `exactOptionalPropertyTypes` rejects an explicit
             // `undefined` on an optional property.
@@ -924,6 +928,9 @@ export class BpmnLiteEditor {
         // `inputs` / `outputs` maps, not in slots of their own.
         if (isDecisionProperty(key)) {
             return withDecisionProperty(element, key, value);
+        }
+        if (isActionProperty(key)) {
+            return withActionProperty(element, key, value);
         }
         /**
          * Strip-vs-set for the optional top-level slots. The wire

@@ -93,6 +93,7 @@ describe('the focus ring', () => {
             '.coolms-designer__palette-rail-toggle:focus-visible',
             '.coolms-designer__sidebar-resize:focus-visible',
             '.coolms-designer__field-input:focus',
+            '.coolms-designer__setting-button:focus-visible',
             '.coolms-designer__dmn-table-entry-input:focus',
         ]);
     });
