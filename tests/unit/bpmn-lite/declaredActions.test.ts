@@ -189,6 +189,47 @@ describe('the form of a declared action', () => {
         expect(inputs()).toEqual({ title: 'variables["a"] ~ "!"' });
     });
 
+    it.each([
+        ['form', "'7'", 'variable', 'text'],
+        ['form', 'variables["paper"] ?? null', 'text', 'variable'],
+        ['paper', "'a5'", 'variable', 'text'],
+        ['title', 'variables["a"] ~ "!"', 'text', 'expression'],
+    ])('takes out of the task what the way chosen cannot show, and undo brings it back: %s, %s', (name, source, way, before) => {
+        edit(step({ extras: { inputs: { [name]: source } } }));
+        open({ choose: () => Promise.resolve(null) });
+        const ways = part<HTMLSelectElement>('.coolms-designer__setting-way', field(name));
+        const missing = part<HTMLElement>('.coolms-designer__field-missing', field(name));
+        give(ways, way);
+        expect(inputs()).toBeUndefined();
+        expect(ways.value).toBe(way);
+        expect(missing.hidden).toBe(name !== 'form');
+        editor.commandStack.undo();
+        expect(inputs()).toEqual({ [name]: source });
+        expect(ways.value).toBe(before);
+        expect(missing.hidden).toBe(true);
+    });
+
+    it('keeps a value that the way chosen can show, there and back', () => {
+        edit(step({ extras: { inputs: { paper: "'a5'" } } }));
+        open();
+        const ways = part<HTMLSelectElement>('.coolms-designer__setting-way', field('paper'));
+        give(ways, 'expression');
+        expect(part<HTMLInputElement>('.coolms-designer__setting-value input', field('paper')).value).toBe("'a5'");
+        give(ways, 'text');
+        expect(part<HTMLSelectElement>('.coolms-designer__field-select', field('paper')).value).toBe('a5');
+        expect(inputs()).toEqual({ paper: "'a5'" });
+        expect(editor.commandStack.canUndo).toBe(false);
+    });
+
+    it('takes one field out of a map and leaves the others when its way is changed', () => {
+        edit(step({ extras: { inputs: { values: "{'a': variables[\"b\"] ?? null, 'c': 'd'}" } } }));
+        open();
+        give(part('[data-map-field="a"] .coolms-designer__setting-way', field('values')), 'text');
+        expect(inputs()).toEqual({ values: "{'c': 'd'}" });
+        give(part('[data-map-field="a"] input', field('values')), 'e');
+        expect(inputs()).toEqual({ values: "{'c': 'd', 'a': 'e'}" });
+    });
+
     it('opens an expression as one, and undo brings the very same back', () => {
         edit(step({ extras: { inputs: { paper: 'variables["paper"] ?: "a4"', title: "'odd'  ~ 'text'" } } }));
         open();

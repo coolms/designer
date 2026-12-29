@@ -112,6 +112,11 @@ class OneValueEditor implements ValueEditor {
         this.ways.value = this.mode;
         this.ways.addEventListener('change', () => {
             this.mode = this.ways.value as Mode;
+            // What is shown is what the task holds: a value the chosen way cannot show is taken out of it.
+            if (this.kept !== '' && this.mode !== 'expression' && this.modeOf(this.kept) !== this.mode) {
+                this.kept = '';
+                this.commit(undefined);
+            }
             this.draw();
         });
 
