@@ -2,6 +2,8 @@ import type { FieldDescriptor } from '../property-panel/FieldDescriptor.js';
 import { defaultTranslator } from '../i18n.js';
 import type { Translator } from '../i18n.js';
 import type { BpmnElement, BpmnElementKind } from './types.js';
+import { actionFields } from './actionStep.js';
+import type { DeclaredAction } from './declaredActions.js';
 import { callsDecisionTable, DECISION_TABLE_HANDLER } from './decisionTask.js';
 
 /**
@@ -257,17 +259,17 @@ const multiInstanceFields = (t: Translator): FieldDescriptor[] => [
 const DECISION_TABLE_SCHEMA = `serviceTask:${DECISION_TABLE_HANDLER}` as const;
 
 /**
- * The service task's fields with the decision fields right after the
+ * The service task's fields with those of what it calls right after the
  * `implementation` picker, which is what they qualify (at the end when a
  * custom schema has no such picker).
  */
-function withDecisionFields(
+function withStepFields(
     fields: ReadonlyArray<FieldDescriptor>,
-    decision: ReadonlyArray<FieldDescriptor>,
+    own: ReadonlyArray<FieldDescriptor>,
 ): ReadonlyArray<FieldDescriptor> {
     const at = fields.findIndex((field) => field.key === 'implementation');
-    if (at < 0) return [...fields, ...decision];
-    return [...fields.slice(0, at + 1), ...decision, ...fields.slice(at + 1)];
+    if (at < 0) return [...fields, ...own];
+    return [...fields.slice(0, at + 1), ...own, ...fields.slice(at + 1)];
 }
 
 const decisionTableFields = (t: Translator): FieldDescriptor[] => [
@@ -769,7 +771,7 @@ export class BpmnLiteSchemaProvider {
      */
     constructor(
         schemas: Partial<Record<BpmnLiteSchemaKey, FieldDescriptor[]>> = {},
-        t: Translator = defaultTranslator,
+        private readonly t: Translator = defaultTranslator,
     ) {
         // Merge caller overrides over defaults so partial customisation
         // (e.g. "swap the task label field for a richer renderer") works
@@ -807,13 +809,20 @@ export class BpmnLiteSchemaProvider {
      * extension) falls back to the plain task schema. The schema
      * provider is a UI affordance, not a validator -- the engine is the
      * authoritative validator at deploy time.
+     *
+     * `action` is the declaration of what the service task runs, when it
+     * has one: its fields follow the `implementation` picker.
      */
     getSchemaForElement(
         element: BpmnElement,
+        action?: DeclaredAction,
     ): ReadonlyArray<FieldDescriptor> {
         if (element.type === 'task' && typeof element.variant === 'string') {
             if (element.variant === 'serviceTask' && callsDecisionTable(element)) {
-                return withDecisionFields(this.getSchema('serviceTask'), this.getSchema(DECISION_TABLE_SCHEMA));
+                return withStepFields(this.getSchema('serviceTask'), this.getSchema(DECISION_TABLE_SCHEMA));
+            }
+            if (element.variant === 'serviceTask' && action !== undefined) {
+                return withStepFields(this.getSchema('serviceTask'), actionFields(action, this.t));
             }
             if (element.variant === 'userTask' || element.variant === 'serviceTask') {
                 return this.getSchema(element.variant);

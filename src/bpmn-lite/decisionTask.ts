@@ -1,3 +1,4 @@
+import { readSavedAs, stepMap, withSavedAs, withStepMap } from './stepMaps.js';
 import type { BpmnElement } from './types.js';
 
 /**
@@ -26,15 +27,10 @@ export type DecisionPropertyKey = 'decisionTable' | 'decisionAnswer';
 const ALL_PROCESS_DATA = 'variables';
 
 /** The table's answer, as the outputs' expression scope names it. */
-const ANSWER = 'result["value"]';
-
-const VARIABLE_PREFIX = 'vars.';
+const ANSWER = ['result["value"]'];
 
 /** A table key the quoted literal can carry without escaping. */
 const TABLE_KEY = /^[A-Za-z0-9_.:-]+$/;
-
-/** A process variable name. */
-const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const QUOTED = /^'([^'\\]*)'$/;
 
@@ -49,17 +45,12 @@ export function callsDecisionTable(element: BpmnElement): boolean {
 
 export function readDecisionProperty(element: BpmnElement, key: DecisionPropertyKey): string | undefined {
     if (key === 'decisionTable') {
-        const raw = map(element, 'inputs')['decisionKey'];
+        const raw = stepMap(element, 'inputs')['decisionKey'];
         if (typeof raw !== 'string') return undefined;
         // A key written as an expression other than a literal is shown as written.
         return QUOTED.exec(raw)?.[1] ?? raw;
     }
-    for (const [lvalue, expression] of Object.entries(map(element, 'outputs'))) {
-        if (expression === ANSWER && lvalue.startsWith(VARIABLE_PREFIX)) {
-            return lvalue.slice(VARIABLE_PREFIX.length);
-        }
-    }
-    return undefined;
+    return readSavedAs(element, ANSWER);
 }
 
 /**
@@ -70,7 +61,7 @@ export function readDecisionProperty(element: BpmnElement, key: DecisionProperty
 export function withDecisionProperty(element: BpmnElement, key: DecisionPropertyKey, value: unknown): BpmnElement {
     const text = typeof value === 'string' ? value.trim() : '';
     if (key === 'decisionTable') {
-        const inputs = { ...map(element, 'inputs') };
+        const inputs = { ...stepMap(element, 'inputs') };
         if (text === '') {
             delete inputs['decisionKey'];
             // The process data was handed over only for the table; with no table, a map that holds nothing
@@ -83,40 +74,7 @@ export function withDecisionProperty(element: BpmnElement, key: DecisionProperty
             inputs['decisionKey'] = `'${text}'`;
             inputs['inputs'] ??= ALL_PROCESS_DATA;
         }
-        return withExtra(element, 'inputs', inputs);
+        return withStepMap(element, 'inputs', inputs);
     }
-    if (text !== '' && !VARIABLE_NAME.test(text)) return element;
-    const outputs: Record<string, unknown> = {};
-    for (const [lvalue, expression] of Object.entries(map(element, 'outputs'))) {
-        if (!(expression === ANSWER && lvalue.startsWith(VARIABLE_PREFIX))) {
-            outputs[lvalue] = expression;
-        }
-    }
-    if (text !== '') {
-        outputs[VARIABLE_PREFIX + text] = ANSWER;
-    }
-    return withExtra(element, 'outputs', outputs);
-}
-
-function map(element: BpmnElement, name: 'inputs' | 'outputs'): Readonly<Record<string, unknown>> {
-    const raw = element.extras?.[name];
-    return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-        ? (raw as Record<string, unknown>)
-        : {};
-}
-
-function withExtra(element: BpmnElement, name: 'inputs' | 'outputs', value: Record<string, unknown>): BpmnElement {
-    const extras: Record<string, unknown> = { ...(element.extras ?? {}) };
-    if (Object.keys(value).length === 0) {
-        delete extras[name];
-    } else {
-        extras[name] = value;
-    }
-    const next: Record<string, unknown> = { ...element };
-    if (Object.keys(extras).length === 0) {
-        delete next['extras'];
-    } else {
-        next['extras'] = extras;
-    }
-    return next as unknown as BpmnElement;
+    return withSavedAs(element, ANSWER, value);
 }

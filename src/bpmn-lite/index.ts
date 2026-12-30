@@ -70,6 +70,15 @@ export {
     defaultBpmnLiteSchemaProvider,
 } from './BpmnLiteSchemaProvider.js';
 export type { BpmnLiteSchemaKey } from './BpmnLiteSchemaProvider.js';
+export { DeclaredActions } from './declaredActions.js';
+export type {
+    ActionHost,
+    ActionOutput,
+    ActionSetting,
+    ChosenValue,
+    DeclaredAction,
+    MapFields,
+} from './declaredActions.js';
 export { BpmnLitePropertyPanel } from './BpmnLitePropertyPanel.js';
 export type { BpmnLitePropertyPanelOptions } from './BpmnLitePropertyPanel.js';
 export { UpdateElementPropertyCommand } from './UpdateElementPropertyCommand.js';

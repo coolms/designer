@@ -5,6 +5,7 @@ import {
     paletteItemLabel,
     type PaletteItem,
 } from './defaults.js';
+import type { DeclaredAction, DeclaredActions } from './declaredActions.js';
 import type { BpmnElementKind, BpmnEventSubtype } from './types.js';
 
 /**
@@ -37,6 +38,8 @@ export interface PaletteOptions {
      * palette carrying typed events, since a tile is a kind + subtype.
      */
     readonly items?: ReadonlyArray<PaletteItem>;
+    /** The declared actions, each a tile of its own after the others, under its group's name. */
+    readonly actions?: DeclaredActions;
 }
 
 /**
@@ -47,6 +50,7 @@ interface DragState {
     readonly kind: BpmnElementKind;
     readonly subtype?: BpmnEventSubtype;
     readonly variant?: string;
+    readonly action?: DeclaredAction;
     readonly ghost: HTMLElement;
     readonly onMove: (ev: PointerEvent) => void;
     readonly onUp: (ev: PointerEvent) => void;
@@ -92,6 +96,9 @@ export class Palette {
     private readonly editor: BpmnLiteEditor;
     private readonly items: ReadonlyArray<PaletteItem>;
     private readonly buttons: HTMLButtonElement[] = [];
+    /** What the declared actions put into the host: their tiles and the names of their groups. */
+    private readonly actionNodes: HTMLElement[] = [];
+    private readonly offActions: (() => void) | undefined;
     private dragState: DragState | null = null;
     private disposed = false;
 
@@ -103,6 +110,11 @@ export class Palette {
             options.kinds?.map((kind) => ({ kind })) ??
             PALETTE_ITEMS;
         this.mountButtons();
+        const { actions } = options;
+        if (actions !== undefined) {
+            this.mountActions(actions.all);
+            this.offActions = actions.onChange(() => this.mountActions(actions.all));
+        }
     }
 
     /** Internal-package test affordance -- the mounted button list. */
@@ -133,6 +145,9 @@ export class Palette {
         if (this.disposed) return;
         this.disposed = true;
         this.cancelDrag();
+        this.offActions?.();
+        this.actionNodes.length = 0;
+        for (const heading of this.host.querySelectorAll('.coolms-designer__palette-group')) heading.remove();
         for (const btn of this.buttons) {
             btn.remove();
         }
@@ -175,9 +190,7 @@ export class Palette {
             // previews the shape the author is about to drop. innerHTML
             // is safe here -- the iconSvgForKind output is hand-authored
             // string-literal SVG with no user-controlled substitution.
-            btn.innerHTML =
-                `<span class="coolms-designer__palette-icon" aria-hidden="true">${iconSvgForKind(kind, subtype, variant)}</span>` +
-                `<span class="coolms-designer__palette-label">${label}</span>`;
+            btn.append(tileIcon(doc, kind, subtype, variant), tileLabel(doc, label));
 
             btn.addEventListener('pointerdown', (ev) =>
                 this.onPointerDown(ev, kind, subtype, variant),
@@ -187,11 +200,54 @@ export class Palette {
         }
     }
 
+    /** The tiles of the declared actions, anew each time the list changes. */
+    private mountActions(actions: ReadonlyArray<DeclaredAction>): void {
+        if (this.disposed) return;
+        for (const node of this.actionNodes) {
+            node.remove();
+            const at = this.buttons.indexOf(node as HTMLButtonElement);
+            if (at >= 0) this.buttons.splice(at, 1);
+        }
+        this.actionNodes.length = 0;
+        const doc = this.host.ownerDocument;
+        const groups = new Map<string, DeclaredAction[]>();
+        for (const action of actions) {
+            const group = action.group ?? '';
+            groups.set(group, [...(groups.get(group) ?? []), action]);
+        }
+        for (const [group, members] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+            if (group !== '') {
+                const heading = doc.createElement('p');
+                heading.classList.add('coolms-designer__palette-group');
+                heading.textContent = group;
+                this.host.appendChild(heading);
+                this.actionNodes.push(heading);
+            }
+            for (const action of members) {
+                const btn = doc.createElement('button');
+                btn.classList.add('coolms-designer__palette-button');
+                btn.setAttribute('data-palette-kind', 'task');
+                btn.setAttribute('data-palette-item', `action:${action.key}`);
+                btn.setAttribute('type', 'button');
+                btn.setAttribute('aria-label', action.label);
+                btn.setAttribute('title', action.description ?? action.label);
+                btn.append(tileIcon(doc, 'task', undefined, 'serviceTask', action), tileLabel(doc, action.label));
+                btn.addEventListener('pointerdown', (ev) =>
+                    this.onPointerDown(ev, 'task', undefined, 'serviceTask', action),
+                );
+                this.host.appendChild(btn);
+                this.buttons.push(btn);
+                this.actionNodes.push(btn);
+            }
+        }
+    }
+
     private onPointerDown(
         ev: PointerEvent,
         kind: BpmnElementKind,
         subtype?: BpmnEventSubtype,
         variant?: string,
+        action?: DeclaredAction,
     ): void {
         if (this.disposed) return;
         if (this.dragState !== null) return; // single drag at a time
@@ -206,13 +262,13 @@ export class Palette {
         ghost.setAttribute('data-palette-kind', kind);
         ghost.setAttribute(
             'data-palette-item',
-            paletteItemKey(kind, subtype, variant),
+            action === undefined ? paletteItemKey(kind, subtype, variant) : `action:${action.key}`,
         );
         // polish-bundle (F-2) -- ghost shows the same icon as
         // the palette tile so the drop preview matches the source.
-        ghost.innerHTML =
-            `<span class="coolms-designer__palette-icon" aria-hidden="true">${iconSvgForKind(kind, subtype, variant)}</span>` +
-            `<span>${paletteItemLabel(kind, subtype, variant, this.editor.t)}</span>`;
+        const name = doc.createElement('span');
+        name.textContent = action?.label ?? paletteItemLabel(kind, subtype, variant, this.editor.t);
+        ghost.append(tileIcon(doc, kind, subtype, variant, action), name);
         ghost.style.left = `${ev.clientX}px`;
         ghost.style.top = `${ev.clientY}px`;
         doc.body.appendChild(ghost);
@@ -230,6 +286,7 @@ export class Palette {
                 kind,
                 subtype,
                 variant,
+                action,
             );
         };
 
@@ -243,6 +300,7 @@ export class Palette {
             kind,
             ...(subtype !== undefined ? { subtype } : {}),
             ...(variant !== undefined ? { variant } : {}),
+            ...(action !== undefined ? { action } : {}),
             ghost,
             onMove,
             onUp,
@@ -268,6 +326,35 @@ export class Palette {
     private cancelDrag(): void {
         this.endDrag();
     }
+}
+
+function tileLabel(doc: Document, label: string): HTMLSpanElement {
+    const span = doc.createElement('span');
+    span.classList.add('coolms-designer__palette-label');
+    span.textContent = label;
+    return span;
+}
+
+/** The kind's shape, or the declared action's own icon where the host names one. */
+function tileIcon(
+    doc: Document,
+    kind: BpmnElementKind,
+    subtype?: BpmnEventSubtype,
+    variant?: string,
+    action?: DeclaredAction,
+): HTMLSpanElement {
+    const span = doc.createElement('span');
+    span.classList.add('coolms-designer__palette-icon');
+    span.setAttribute('aria-hidden', 'true');
+    const classes = (action?.iconClass ?? '').split(/\s+/).filter((name) => name !== '');
+    if (classes.length === 0) {
+        span.innerHTML = iconSvgForKind(kind, subtype, variant);
+    } else {
+        const icon = doc.createElement('i');
+        icon.classList.add('coolms-designer__palette-font-icon', ...classes);
+        span.append(icon);
+    }
+    return span;
 }
 
 /**

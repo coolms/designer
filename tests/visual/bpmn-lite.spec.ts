@@ -22,6 +22,9 @@ import { test, expect } from '@playwright/test';
  *    XRef autocomplete scopes populated. Pins the variant-specific
  *    field rendering (label + variant SELECT + implementation
  *    autocomplete).
+ *  - `bpmn-declared-action` -- a step that runs an action with a form
+ *    of its own, one required field empty. Pins the group and its tile
+ *    in the palette rail and each kind of field in the panel.
  *
  * **Failure debugging**:
  *  - On a diff failure Playwright writes the actual + expected + diff
@@ -51,6 +54,10 @@ const SCENARIOS = [
     {
         name: 'bpmn-property-panel',
         description: 'service-task selected with implementation autocomplete populated',
+    },
+    {
+        name: 'bpmn-declared-action',
+        description: 'a step with the form its action declares, its tile under its group',
     },
 ] as const;
 

@@ -1,6 +1,8 @@
 import type { Command } from '../canvas/CommandStack.js';
 import type { BpmnLiteEditor } from './BpmnLiteEditor.js';
 import type { BpmnElement } from './types.js';
+import { isActionProperty, readActionProperty } from './actionStep.js';
+import type { ActionPropertyKey } from './actionStep.js';
 import { isDecisionProperty, readDecisionProperty } from './decisionTask.js';
 
 /**
@@ -58,7 +60,9 @@ export type EditableElementPropertyKey =
     | 'interrupting'
     | 'errorCode'
     // Gateway fork/join declaration (parallel + inclusive).
-    | 'direction';
+    | 'direction'
+    // A setting or a result of a declared action.
+    | ActionPropertyKey;
 
 /**
  * the element property update command. Replaces a single
@@ -103,10 +107,10 @@ export class UpdateElementPropertyCommand implements Command {
         this.label = element !== null
             ? editor.t('designer.command.editElementTyped', {
                   type: element.type,
-                  property: propertyKey,
+                  property: propertyKey.replace(/^(input|output):/, ''),
               })
             : editor.t('designer.command.editElement', {
-                  property: propertyKey,
+                  property: propertyKey.replace(/^(input|output):/, ''),
               });
     }
 
@@ -142,6 +146,9 @@ export class UpdateElementPropertyCommand implements Command {
         // between.
         if (isDecisionProperty(key)) {
             return readDecisionProperty(element, key);
+        }
+        if (isActionProperty(key)) {
+            return readActionProperty(element, key);
         }
         const dot = key.indexOf('.');
         if (dot > 0) {
